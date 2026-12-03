@@ -1,6 +1,6 @@
 rules_version = '2';
 // بيان — قواعد Firebase Storage
-// library/{courseId}/…  : مرفقات المواد — يرفعها ويحذفها المشرف، ويقرؤها المسجّل في المادة فقط (حد 200 م.ب، يطابق ATT_MAX في core.js)
+// library/{courseId}/…  : مرفقات المواد — يرفعها ويحذفها المشرف، ويقرؤها المسجّل في المادة فقط (حد 20 م.ب، يطابق ATT_MAX في core.js)
 // apps/{uid}/{program}.jpg : صورة مؤهل طلب الالتحاق — يرفعها صاحبها (صورة حتى 3 م.ب)، ويقرؤها هو والمشرف فقط
 service firebase.storage {
   match /b/{bucket}/o {
@@ -14,7 +14,7 @@ service firebase.storage {
     match /library/{courseId}/{file} {
       allow get: if isAdmin() || enrolled(courseId);
       allow list: if isAdmin();
-      allow create, update: if isAdmin() && request.resource.size < 200 * 1024 * 1024;
+      allow create, update: if isAdmin() && request.resource.size < 20 * 1024 * 1024;
       allow delete: if isAdmin();
     }
     match /apps/{uid}/{file} {

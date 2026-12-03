@@ -183,15 +183,12 @@ service cloud.firestore {
     // الأسئلة الشائعة: يقرؤها الجميع، ويكتبها المشرف
     match /faqs/{id} { allow read: if true; allow write: if isAdmin(); }
 
-    // محاولات «الاختبار الذاتي» (تدريبي): للمسجّل في الدورة فقط وبحقول محددة.
-    // الدرجة هنا للعرض فقط — الشهادة يُصدرها السيرفر بعد إعادة التصحيح من الإجابات
+    // إجابات «الاختبار الذاتي» في الدورة: للمشرف فقط (مستند الدورة نفسه يقرؤه الجميع، فلا إجابات فيه)
+    match /courseKeys/{id} { allow read, write: if isAdmin(); }
+    // محاولات «الاختبار الذاتي»: يصحّحها ويكتبها السيرفر فقط (الدالة submitQuiz) — المتصفح لا يكتب درجته
     match /attempts/{id} {
       allow read: if isAdmin() || own(resource.data);
-      allow create: if isAdmin() || (own(request.resource.data) && notBlocked()
-        && request.resource.data.keys().hasOnly(['uid','userName','courseId','courseTitle','score','correct','total','passed','at','answers'])
-        && request.resource.data.answers is map && request.resource.data.answers.size() <= 300
-        && okLen(request.resource.data, 'userName', 120) && okLen(request.resource.data, 'courseTitle', 200)
-        && exists(/databases/$(db)/documents/enrollments/$(request.auth.uid + '_' + request.resource.data.courseId)));
+      allow create: if isAdmin();
       allow update, delete: if isAdmin();
     }
   }
