@@ -71,13 +71,8 @@ p{margin:0}
 .logo{display:flex;align-items:center;gap:10px;font-family:var(--display);font-size:1.55rem;font-weight:700}
 .logo .brand-svg{display:block;width:auto;flex:none;transition:transform .4s var(--ease)}
 .logo:hover .brand-svg{transform:translateY(-1px) scale(1.03)}
-.logo .lg-nib,.logo .lg-dot,.auth-logo .lg-nib,.auth-logo .lg-dot,.doc-logo .lg-nib,.doc-logo .lg-dot{fill:var(--brass)}
-.nav:not(.over) .logo,.nav.scrolled .logo{color:var(--deep)}
-:root[data-theme="dark"] .nav .logo,:root[data-theme="dark"] .foot-logo{color:#F6F1E4}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .nav .logo,:root:not([data-theme="light"]) .foot-logo{color:#F6F1E4}}
-.foot-logo{color:var(--deep)}
-.auth-logo{display:block;margin:0 auto;color:var(--teal);height:64px;width:auto}
-.doc-logo{color:#0B3D3A;display:flex}
+.auth-logo{display:block;margin:0 auto;height:64px;width:auto}
+.doc-logo{display:flex}
 .logo em{font-style:normal;font-size:.8rem;font-family:var(--font);font-weight:500;padding:.1em .6em;border-radius:6px;background:var(--brass-soft);color:var(--brass)}
 .links{display:flex;gap:4px;margin-inline-start:18px}
 .links a{white-space:nowrap;padding:.45em .8em;border-radius:10px;font-weight:500;opacity:.8;transition:opacity .2s,background .2s}
@@ -119,12 +114,12 @@ p{margin:0}
 .arch-orn{opacity:0;animation:fadein .8s 1.3s forwards}
 .arch-ayah{font-family:var(--matn);font-size:25px;fill:#E5D3A8;opacity:0;animation:fadeup 1s 2.6s var(--ease) forwards}
 .hart .glow{transform-origin:250px 300px;opacity:0;animation:fadein 1.4s .4s forwards,breathe 6s 2s ease-in-out infinite alternate}
-.hero-logo .lg-ink{fill:#F6F1E4;clip-path:inset(0 0 0 100%);animation:write 1.8s .7s cubic-bezier(.6,.1,.3,1) forwards}
+.hero-logo .lg-ink{fill:#C9A45C;clip-path:inset(0 0 0 100%);animation:write 1.8s .7s cubic-bezier(.6,.1,.3,1) forwards}
 .hero-logo .lg-nib{fill:#C9A45C;opacity:0;transform-box:fill-box;transform-origin:50% 100%;animation:nibIn 1s 2.2s cubic-bezier(.3,1.5,.5,1) forwards}
 .hero-logo .lg-dot{fill:#C9A45C;opacity:0;transform-box:fill-box;transform-origin:center;animation:pop .6s calc(2.6s + var(--i) * .14s) cubic-bezier(.3,1.7,.5,1) forwards}
 .wreath .stem{fill:none;stroke:#C9A45C;stroke-width:2;stroke-linecap:round;animation-delay:1.2s;animation-duration:1.8s}
 .wreath .leaf{fill:#C9A45C;fill-opacity:.82;transform:scale(0);animation:grow .7s var(--d) cubic-bezier(.3,1.5,.5,1) forwards}
-.wreath .olive{fill:#E5D3A8;opacity:0;animation:fadein .6s var(--d) forwards}
+.wreath .olive{fill:#EFEDE6;fill-opacity:.55;opacity:0;animation:fadein .6s var(--d) forwards}
 .wreath .knot{fill:#C9A45C;opacity:0;animation:fadein .6s 2.8s forwards}
 .hart:hover .lg-nib{animation:nibIn 1s 2.2s cubic-bezier(.3,1.5,.5,1) forwards,bob 2.4s 3.4s ease-in-out infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -575,7 +570,7 @@ button.ritem:hover{border-color:var(--teal)}
 
 /* ===== الحركة والتفاعل ===== */
 /* شريط التحميل بين الصفحات */
-#routebar{position:fixed;top:0;inset-inline:0;height:3px;z-index:200;pointer-events:none;transform-origin:right;transform:scaleX(0);opacity:0;background:linear-gradient(90deg,var(--teal-2),var(--brass),#F3E2B5)}
+#routebar{position:fixed;top:0;inset-inline:0;height:3px;z-index:200;pointer-events:none;transform-origin:right;transform:scaleX(0);opacity:0;background:linear-gradient(90deg,var(--teal-2),var(--brass))}
 #routebar.run{opacity:1;animation:barRun 8s cubic-bezier(.1,.7,.2,1) forwards}
 #routebar.done{opacity:0;transform:scaleX(1);transition:opacity .4s .15s}
 @keyframes barRun{0%{transform:scaleX(0)}20%{transform:scaleX(.45)}100%{transform:scaleX(.92)}}
