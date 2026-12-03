@@ -10,13 +10,13 @@ const demoUid = Object.entries(seed.users).find(([, u]) => u.username === 'demo'
 class L extends ResourceLoader { fetch(url, o) { if (/gstatic|googleapis|cdnjs/.test(url)) return Promise.resolve(Buffer.from('')); return super.fetch(url, o); } }
 let PORT; const srv = http.createServer((q, r) => { const p = path.join(__dirname, '.tmp', 'live', decodeURIComponent(q.url.split('?')[0])); fs.readFile(p, (e, b) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': p.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' }); r.end(b); }); });
 const IGN = /setTransform|getContext|Not implemented/;
-async function sweep(page, uid, admins, routes, label) {
+async function sweep(page, uid, admins, routes, label, big = 0) {
   const errors = [], vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(String(e.detail?.stack || e.message))); vc.on('error', (...a) => errors.push(a.map(String).join(' ')));
   let fb;
   const dom = await JSDOM.fromURL(`http://localhost:${PORT}/${page}`, { runScripts: 'dangerously', resources: new L(), pretendToBeVisual: true, virtualConsole: vc, beforeParse(w) {
     w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }); w.IntersectionObserver = class { observe() {} disconnect() {} unobserve() {} };
     w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = function () {}; w.structuredClone = globalThis.structuredClone; Object.defineProperty(w, 'crypto', { value: globalThis.crypto }); w.print = () => {};
-    w.HTMLCanvasElement.prototype.getContext = () => null;
+    w.HTMLCanvasElement.prototype.getContext = () => null; if (big) w.BAYAN_BIG = big;
     w.addEventListener('error', e => errors.push('onerror ' + (e.error?.stack || e.message))); w.addEventListener('unhandledrejection', e => errors.push('unhandled ' + (e.reason?.stack || e.reason)));
     fb = install(w, seed, { uid, admins }); } });
   const w = dom.window; await sleep(1500); let bad = 0;
@@ -38,5 +38,7 @@ async function sweep(page, uid, admins, routes, label) {
   bad += await sweep('index.html', null, [], pub, 'visitor');
   bad += await sweep('index.html', demoUid, [], ['#/', `#/course/${cid}`, `#/learn/${cid}/${les}`, '#/me', '#/library', `#/test/${ex}`, '#/apply/academy'], 'student');
   bad += await sweep('cp-7q4x9k.html', 'admin1', ['admin1'], ['#/', '#/courses', `#/course/${cid}`, '#/students', '#/results', '#/results/practice', '#/results/marks', `#/marks/${mk.courseId}`, `#/exam/${ex}/grading`, '#/certs', '#/certs/courses', '#/admissions', '#/registry', '#/registry/terms', `#/term/${term}`, '#/messages', '#/settings', '#/', '#/students'], 'admin');
+  // القوائم الكبيرة على صفحات (حد صغير للاختبار)
+  bad += await sweep('cp-7q4x9k.html', 'admin1', ['admin1'], ['#/students', '#/registry', '#/students'], 'admin-paged', 3);
   console.log('BAD', bad); srv.close(); process.exit(bad ? 1 : 0);
 })();

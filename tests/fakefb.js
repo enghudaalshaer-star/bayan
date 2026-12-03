@@ -13,12 +13,15 @@ module.exports = function install(w, seed, { uid, admins = [], log }) {
     async set(v, o) { stats.writes++; store[c] = store[c] || {}; store[c][id] = o?.merge ? { ...(store[c][id] || {}), ...fix(clone(v)) } : fix(clone(v)); },
     async update(v) { if (!store[c]?.[id]) throw Object.assign(new Error('not-found'), { code: 'not-found' }); return this.set(v, { merge: true }); },
     async delete() { stats.writes++; if (store[c]) delete store[c][id]; } });
-  const query = (c, fl = [], ord = null, lim = 0) => ({
-    where(f, op, v) { return query(c, [...fl, [f, op, v]], ord, lim); }, orderBy(f, d) { return query(c, fl, [f, d], lim); }, limit(n) { return query(c, fl, ord, n); },
+  const query = (c, fl = [], ord = null, lim = 0, cur = {}) => ({
+    where(f, op, v) { return query(c, [...fl, [f, op, v]], ord, lim, cur); }, orderBy(f, d) { return query(c, fl, [f, d], lim, cur); }, limit(n) { return query(c, fl, ord, n, cur); },
+    startAfter(snap) { return query(c, fl, ord, lim, { ...cur, after: snap.id }); }, startAt(v) { return query(c, fl, ord, lim, { ...cur, from: v }); }, endAt(v) { return query(c, fl, ord, lim, { ...cur, to: v }); },
     doc(id) { return docRef(c, id); },
     async get() {
       let a = Object.entries(store[c] || {}).filter(([, d]) => fl.every(([f, op, v]) => op === '==' ? JSON.stringify(d[f]) === JSON.stringify(v) : op === 'in' ? v.includes(d[f]) : false));
       if (ord) a = a.filter(([, d]) => d[ord[0]] != null).sort((x, y) => (ord[1] === 'desc' ? -1 : 1) * ((x[1][ord[0]] > y[1][ord[0]]) - (x[1][ord[0]] < y[1][ord[0]])));
+      if (ord && cur.from != null) a = a.filter(([, d]) => d[ord[0]] >= cur.from && (cur.to == null || d[ord[0]] <= cur.to));
+      if (cur.after) { const i = a.findIndex(([id]) => id === cur.after); a = a.slice(i + 1); }
       if (lim) a = a.slice(0, lim);
       R(c, Math.max(1, a.length)); return { docs: a.map(([id]) => snap(c, id)), size: a.length };
     } });
@@ -31,6 +34,10 @@ module.exports = function install(w, seed, { uid, admins = [], log }) {
     async startExam({ examId }) { const e = store.exams[examId], p = store.examPapers[examId]; const sid = `${examId}_${uid}`;
       store.sittings[sid] = { uid, examId, courseId: e.courseId, kind: e.kind, qids: p.questions.map(q => q.id), answers: {}, status: 'started', startedAt: new TS(Date.now()), savedAt: new TS(Date.now()) };
       store.sitPapers[sid] = { uid, examId, questions: p.questions.map(({ id, type, text, options, pts }) => ({ id, type, text, options, pts })) }; return { resumed: false, serverNow: Date.now() }; },
+    async submitQuiz({ courseId, answers }) { const c = store.courses[courseId], qs = c.exam.questions, k = store.courseKeys?.[courseId]?.answers || {};
+      const ok = Object.fromEntries(qs.map(q => [q.id, answers[q.id] === (k[q.id] ?? q.answer)])), correct = Object.values(ok).filter(Boolean).length, score = Math.round(correct / qs.length * 100);
+      const id = 'at' + Math.random().toString(36).slice(2, 8); store.attempts = store.attempts || {}; store.attempts[id] = { uid, courseId, score, correct, total: qs.length, passed: score >= 60, at: Date.now(), answers, by: 'server' };
+      return { attemptId: id, score, correct, total: qs.length, passed: score >= 60, ok, key: null }; },
     async recountStats() { return { users: 1, certs: 1, courses: 1 }; } };
   const fb = { apps: [], initializeApp() { const a = { name: '[DEFAULT]', functions: () => ({ httpsCallable: n => async d => ({ data: await callables[n](d) }) }) }; fb.apps.push(a); return a; },
     app: () => fb.apps[0], firestore: Object.assign(() => fdb, { FieldValue: { serverTimestamp: () => SRV }, Timestamp: { fromMillis: ms => new TS(ms) } }),
