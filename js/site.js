@@ -17,10 +17,8 @@ function heroArt() {
   const branch = `<path class="d stem" pathLength="1" d="M${P0} Q${P1} ${P2}"/>${leaves}${olives}`;
   const arch = (o, cls) => `<path class="d ${cls}" pathLength="1" d="M${60 + o} 540V${262 + o * .4}C${60 + o} ${168 + o} ${150 + o * .6} ${104 + o * .7} 250 ${34 + o}C${350 - o * .6} ${104 + o * .7} ${440 - o} ${168 + o} ${440 - o} ${262 + o * .4}V540"/>`;
   return `<svg viewBox="0 0 500 560" role="img" aria-label="شعار ${esc(S.settings.name)} داخل قوس رواق علمي يحيط به غصنا زيتون"><defs>
-      <radialGradient id="hglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#F3E2B5" stop-opacity=".42"/><stop offset=".55" stop-color="#C9A45C" stop-opacity=".1"/><stop offset="1" stop-color="#C9A45C" stop-opacity="0"/></radialGradient>
-      <linearGradient id="hfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+      <radialGradient id="hglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#C9A45C" stop-opacity=".18"/><stop offset="1" stop-color="#C9A45C" stop-opacity="0"/></radialGradient></defs>
     <g class="hart" id="girih">
-      <path d="M82 540V270C82 186 160 126 250 58C340 126 418 186 418 270V540Z" fill="url(#hfade)"/>
       <g fill="none" stroke="#C9A45C" stroke-linecap="round">${arch(0, 'a1')}${arch(22, 'a2')}</g>
       <g class="arch-orn" fill="#C9A45C"><rect x="244" y="18" width="12" height="12" transform="rotate(45 250 24)"/><rect x="${60 - 6}" y="536" width="12" height="4"/><rect x="${440 - 6}" y="536" width="12" height="4"/></g>
       <text class="arch-ayah" x="250" y="150" text-anchor="middle">﴿عَلَّمَهُ الْبَيَانَ﴾</text>
