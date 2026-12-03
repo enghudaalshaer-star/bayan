@@ -346,7 +346,7 @@ async function viewCourse(id) {
             <li><span class="n">${ic('play', 15)}</span><div class="t">الدروس<small>${lessons.length}</small></div></li>
             ${exams.length || isAdmProg(c.program) ? `<li><span class="n">${ic('chart', 15)}</span><div class="t">توزيع العلامة<small>${GRADE_PARTS.filter(([k]) => dist[k]).map(([k, t]) => `${t} ${dist[k]}`).join(' + ')} — النجاح من ${coursePass(c)}</small></div></li>` : ''}
             ${exams.length ? `<li><span class="n">${ic('quiz', 15)}</span><div class="t">الامتحانات<small>${[...new Set(exams.map(e => examKindName(e.kind)))].join('، ')}</small></div></li>${nQ ? `<li><span class="n">${ic('pen', 15)}</span><div class="t">اختبار تدريبي<small>${nQ} أسئلة للمراجعة الذاتية</small></div></li>` : ''}`
-              : `<li><span class="n">${ic('quiz', 15)}</span><div class="t">الاختبار النهائي<small>${nQ ? `${nQ} أسئلة — النجاح من ${ex.passScore || 60}%` : 'لا يوجد — تصدر الشهادة بإتمام الدروس'}</small></div></li>`}
+              : `<li><span class="n">${ic('quiz', 15)}</span><div class="t">الاختبار النهائي<small>${nQ ? `${nQ} أسئلة — النجاح من ${ex.passScore || 60}%` : 'لم يُضف بعد — تصدر الشهادة بعد اجتيازه'}</small></div></li>`}
             <li><span class="n">${ic('award', 15)}</span><div class="t">الشهادة<small>${exams.length ? 'تصدر برمز تحقق بعد اجتياز المادة واعتماد النتائج' : 'تصدر برمز تحقق عند الإتمام'}</small></div></li>
           </ol>${gate ? (progC ? progGate(c, rec, true) : enrollGate(es, true)) : cta.replace('btn-brass', 'btn-primary btn-block')}
         </div></aside>
@@ -396,7 +396,7 @@ async function viewLearn(cid, lid) {
             ${latt.length ? `<div class="lesson-atts" id="latt"><h3>${ic('clip', 18)} مرفقات الدرس</h3><div class="att-list">${latt.map(a => attRow(a)).join('')}</div></div>` : ''}
             <div class="lesson-nav">
               ${idx > 0 ? `<a class="btn btn-ghost" href="#/learn/${c.id}/${lessons[idx - 1].id}">${ic('prev', 17)} السابق</a>` : '<span></span>'}
-              <button class="btn btn-primary" id="doneBtn">${isDone ? (last ? (hasExam ? 'الانتقال إلى الاختبار' : +c.offExams ? 'العودة إلى المادة' : 'عرض الشهادة') : 'الدرس التالي') : (last ? 'أتممت الدرس — إنهاء الدورة' : 'أتممت الدرس — التالي')} ${ic('next', 17)}</button>
+              <button class="btn btn-primary" id="doneBtn">${isDone ? (last ? (hasExam ? 'الانتقال إلى الاختبار' : 'العودة إلى الدورة') : 'الدرس التالي') : (last ? 'أتممت الدرس — إنهاء الدورة' : 'أتممت الدرس — التالي')} ${ic('next', 17)}</button>
             </div>
           </div></article>
       </div>
@@ -424,7 +424,8 @@ async function viewLearn(cid, lid) {
           if (lessons.some(x => !done.includes(x.id))) { toast('بقيت دروس لم تُتمّها بعد'); const n = lessons.find(x => !done.includes(x.id)); return go(`/learn/${c.id}/${n.id}`); }
           if (hasExam) return go(`/exam/${c.id}`);
           if (+c.offExams) { toast('أتممت الدروس — تصدر الشهادة بعد اجتياز امتحانات المادة', 'ok'); return go(`/course/${c.id}`); }
-          const code = await issueCert(c, null); toast('أتممت الدورة — صدرت شهادتك', 'ok'); go(`/cert/${code}`);
+          // الشهادة لا تصدر بإتمام الدروس وحده: تحتاج اجتياز اختبار الدورة
+          toast('أتممت الدروس — تصدر الشهادة بعد اجتياز اختبار الدورة، وسيُضاف قريباً', 'ok'); go(`/course/${c.id}`);
         } catch (err) { toast('تعذّر الحفظ: ' + err.message, 'err'); b.disabled = false; }
       };
     }
@@ -450,6 +451,22 @@ async function issueCert(c, score, attemptId) {
   const code = `BYN-${rnd4()}-${rnd4()}`, prof = await safeGet('users', S.user.uid);
   await DB.set('certificates', code, { uid: S.user.uid, courseId: c.id, name: S.user.name, nameEn: prof?.nameEn || '', courseTitle: c.title, courseTitleEn: c.titleEn || '', instructor: c.instructor || '', instructorEn: c.instructorEn || '', certType: c.certType || '', score: score ?? null, issuedAt: Date.now() });
   return code;
+}
+
+/* تسليم الاختبار الذاتي: في Firebase يصحّحه السيرفر (الدالة submitQuiz) من الإجابات المحمية courseKeys ويحفظ المحاولة،
+   ويعيد ما يسمح به وضع العرض: الدرجة، وصح/خطأ لكل سؤال (ok)، والإجابات الصحيحة (key) في وضع «الإجابات كاملة» فقط.
+   في الوضع التجريبي يُصحَّح هنا من إجابات الدورة نفسها */
+async function submitQuiz(c, ans) {
+  if (S.live) {
+    try { return (await (await fbFunctions()).httpsCallable('submitQuiz')({ courseId: c.id, answers: ans })).data; }
+    catch (e) { throw new Error(examErr(e)); }
+  }
+  const ex = c.exam, qs = ex.questions || [], mode = revealMode(ex);
+  const ok = Object.fromEntries(qs.map(q => [q.id, ans[q.id] === q.answer])), correct = Object.values(ok).filter(Boolean).length;
+  const score = Math.round(correct / qs.length * 100), passed = score >= (+ex.passScore || 60), attemptId = genId();
+  await DB.set('attempts', attemptId, { uid: S.user.uid, userName: S.user.name, courseId: c.id, courseTitle: c.title, score, correct, total: qs.length, passed, at: Date.now(), answers: ans });
+  if (mode === 'hidden') return { attemptId, passed };
+  return { attemptId, score, correct, total: qs.length, passed, ok: mode === 'none' ? null : ok, key: mode === 'full' ? Object.fromEntries(qs.map(q => [q.id, q.answer])) : null };
 }
 
 async function viewExam(cid) {
@@ -524,16 +541,15 @@ async function viewExam(cid) {
       };
       const submit = async () => {
         if (submitted) return; submitted = true; clearInterval(timer);
-        const correct = qs.filter(q => ans[q.id] === q.answer).length, score = Math.round(correct / qs.length * 100), passed = score >= (+ex.passScore || 60);
         box.innerHTML = `<div class="loading" style="min-height:300px"><svg class="loader" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${I.star}</svg></div>`;
-        const rec = { uid: S.user.uid, userName: S.user.name, courseId: c.id, courseTitle: c.title, score, correct, total: qs.length, passed, at: Date.now(), answers: ans }, aid = genId();
         if (hidden) {
           // وضع «حفظ فقط»: لا درجة ولا تفاصيل، رسالة تأكيد فقط
           const save = async () => {
             box.innerHTML = `<div class="loading" style="min-height:300px"><svg class="loader" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${I.star}</svg></div>`;
             try {
-              await DB.set('attempts', aid, rec);
-              if (passed && ex.autoCert && !practice) await issueCert(c, null, aid).catch(() => {});
+              const r = await submitQuiz(c, ans);
+              // السيرفر لا يكشف النتيجة في هذا الوضع: يُطلب إصدار الشهادة، وتتحقق الدالة issueCert من النجاح بنفسها
+              if (ex.autoCert && !practice && (S.live || r.passed)) await issueCert(c, null, r.attemptId).catch(() => {});
               box.innerHTML = `<div class="qcard result saved"><div class="saved-ic">${ic('check', 46)}</div><h2>تم حفظ الاختبار بنجاح</h2><p class="muted">سُلّمت إجاباتك وحُفظت لدى إدارة الدورة. جزاك الله خيراً.</p>
                 <div class="hero-cta" style="justify-content:center"><a class="btn btn-primary" href="#/course/${c.id}">العودة إلى الدورة</a><a class="btn btn-ghost" href="#/me">حسابي</a></div></div>`;
             } catch (e) {
@@ -543,18 +559,22 @@ async function viewExam(cid) {
           };
           return save();
         }
-        let code = null;
-        try {
-          await DB.set('attempts', aid, rec);
-          if (passed && !practice) code = await issueCert(c, score, aid);
-        } catch (e) { toast('تعذّر حفظ النتيجة: ' + e.message, 'err'); }
+        let code = null, r;
+        try { r = await submitQuiz(c, ans); }
+        catch (e) {
+          box.innerHTML = `<div class="qcard result"><div class="saved-ic err">${ic('x', 46)}</div><h2>لم يُسلَّم الاختبار</h2><p class="muted">${esc(e.message)}<br>تحقق من الاتصال ثم أعد المحاولة؛ إجاباتك ما زالت محفوظة في هذه الصفحة.</p><div class="hero-cta" style="justify-content:center"><button class="btn btn-primary" id="retry">إعادة التسليم</button></div></div>`;
+          $('#retry').onclick = () => { submitted = false; submit(); }; return;
+        }
+        const { score, correct, passed } = r;
+        try { if (passed && !practice) code = await issueCert(c, score, r.attemptId); }
+        catch (e) { toast('تعذّر إصدار الشهادة: ' + e.message, 'err'); }
         const C = 2 * Math.PI * 54, col = passed ? 'var(--ok)' : 'var(--danger)';
         box.innerHTML = `<div class="qcard result">
           <svg class="ring" width="150" height="150" viewBox="0 0 130 130"><circle cx="65" cy="65" r="54" fill="none" stroke="var(--mist)" stroke-width="10"/><circle id="arc" cx="65" cy="65" r="54" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 65 65)"/><text x="65" y="74" text-anchor="middle" font-size="28" font-weight="700" fill="currentColor" font-family="Reem Kufi">${score}%</text></svg>
           <h2>${passed ? 'بارك الله فيك، نجحت' : 'لم تبلغ درجة النجاح هذه المرة'}</h2>
           <p class="muted">أجبت إجابة صحيحة عن ${correct} من ${qs.length}. درجة النجاح ${ex.passScore || 60}%.</p>
           <div class="hero-cta" style="justify-content:center">${code ? `<a class="btn btn-brass" href="#/cert/${code}">${ic('award', 17)} عرض شهادتك</a>` : `<a class="btn btn-primary" href="#/learn/${c.id}/${lessons[0]?.id || ''}">مراجعة الدروس</a>`}<a class="btn btn-ghost" href="#/me">حسابي</a></div>
-          ${reviewHtml(qs, ans, revealMode(ex))}
+          ${reviewHtml(qs, ans, revealMode(ex), r)}
         </div>`;
         requestAnimationFrame(() => requestAnimationFrame(() => { const a = $('#arc'); if (a) a.style.strokeDashoffset = C * (1 - score / 100); }));
       };
@@ -563,15 +583,16 @@ async function viewExam(cid) {
   };
 }
 
-function reviewHtml(qs, ans, mode) {
-  if (mode === 'none') return '';
+/* res من submitQuiz: ok = صحة كل إجابة، key = الإجابات الصحيحة (وضع «كاملة» فقط) — الأسئلة نفسها بلا إجابات */
+function reviewHtml(qs, ans, mode, res = {}) {
+  if (mode === 'none' || !res.ok) return '';
   const note = mode === 'mark' ? '<p class="muted" style="margin-bottom:4px">تظهر إجابتك في كل سؤال، صحيحة أو خاطئة، دون كشف الإجابة الصحيحة.</p>' : '';
   return `<div class="review">${note}${qs.map((q, i) => {
-    const a = ans[q.id], ok = a === q.answer;
+    const a = ans[q.id], ok = !!res.ok[q.id], right = res.key ? res.key[q.id] : undefined;
     const tag = mode === 'mark' ? `<span class="pill ${a == null ? 'mut' : ok ? 'ok' : 'no'}" style="margin-inline-start:8px">${a == null ? 'لم تُجب' : ok ? 'صحيحة' : 'خاطئة'}</span>` : '';
     const opts = q.options.map((o, j) => {
-      const cls = mode === 'full' ? (j === q.answer ? 'right' : a === j ? 'wrong' : '') : (a === j ? (ok ? 'right' : 'wrong') : '');
-      const mk = mode === 'full' ? (j === q.answer ? ic('check', 14) : a === j ? ic('x', 14) : '') : (a === j ? ic(ok ? 'check' : 'x', 14) : '');
+      const cls = mode === 'full' ? (j === right ? 'right' : a === j ? 'wrong' : '') : (a === j ? (ok ? 'right' : 'wrong') : '');
+      const mk = mode === 'full' ? (j === right ? ic('check', 14) : a === j ? ic('x', 14) : '') : (a === j ? ic(ok ? 'check' : 'x', 14) : '');
       return `<div class="opt ${cls}" style="cursor:default"><span class="k">${mk}</span><span>${esc(o)}</span></div>`;
     }).join('');
     return `<div class="ritem" style="display:block"><strong>${i + 1}. ${esc(q.text)}</strong>${tag}<div class="opts" style="margin-top:10px">${opts}</div></div>`;

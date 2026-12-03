@@ -624,14 +624,14 @@ function attKindOf(name = '', mime = '', url = '') {
   return 'file';
 }
 const fmtSize = b => !+b ? '' : b < 1024 ? b + ' بايت' : b < 1048576 ? Math.round(b / 1024) + ' ك.ب' : (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' م.ب';
-const ATT_MAX = 200 * 1048576, ATT_LOCAL_MAX = 1.5 * 1048576; /* يطابق حدّ storage.rules */
+const ATT_MAX = 20 * 1048576, ATT_LOCAL_MAX = 1.5 * 1048576; /* يطابق حدّ storage.rules */
 async function fbStorage() {
   if (!firebase.storage) await loadScript(FB_BASE + 'firebase-storage-compat.js');
   return firebase.storage();
 }
 /* رفع ملف مرفق: يرجع {url, path, size, mime} */
 async function uploadAttachment(file, courseId, onProgress = () => {}) {
-  if (file.size > ATT_MAX) throw new Error('الملف أكبر من 200 ميغابايت — ارفعه على يوتيوب أو Google Drive وضع رابطه');
+  if (file.size > ATT_MAX) throw new Error('الملف أكبر من 20 ميغابايت — ارفع الفيديو والصوت على يوتيوب أو SoundCloud أو Google Drive وضع رابطه');
   if (!S.live) {
     if (file.size > ATT_LOCAL_MAX) throw new Error('في الوضع التجريبي تُحفظ الملفات في المتصفح، فالحد 1.5 ميغابايت — ضع رابطاً بدلاً من الرفع، أو اربط Firebase');
     const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('تعذّرت قراءة الملف')); r.readAsDataURL(file); });
@@ -760,6 +760,8 @@ const Local = {
   async recent(c, field, n) { return (await this.list(c)).sort((a, b) => (b[field] || 0) - (a[field] || 0)).slice(0, n); },
   async count(c, f) { return (await this.list(c)).filter(x => matchF(x, f)).length; },
   async listIn(c, field, vals) { const v = new Set(vals); return (await this.list(c)).filter(x => v.has(x[field])); },
+  async page(c, field, n, after = 0) { const a = (await this.list(c)).sort((x, y) => (y[field] || 0) - (x[field] || 0)), i = after || 0; return { rows: a.slice(i, i + n), next: i + n < a.length ? i + n : null }; },
+  async prefix(c, field, q, n) { const s = String(q).toLowerCase(); return (await this.list(c)).filter(x => String(x[field] ?? '').toLowerCase().startsWith(s)).slice(0, n); },
   async avg(c, field, f) { const l = (await this.list(c)).filter(x => matchF(x, f) && typeof x[field] === 'number'); return l.length ? l.reduce((a, x) => a + x[field], 0) / l.length : 0; }
 };
 /* تنفيذ دالة على عناصر قائمة بتوازٍ محدود (للعدّ لكل مادة/فصل دون إغراق الشبكة) */
@@ -777,9 +779,9 @@ const Remote = {
     let q = fdb.collection(c); if (f) for (const [k, v] of Object.entries(f)) q = q.where(k, '==', v);
     const s = await q.get(); return s.docs.map(d => ({ id: d.id, ...d.data() }));
   },
-  async set(c, id, v) { const { id: _, ...r } = pubSafe(c, v); await fdb.collection(c).doc(id).set(r); return id; },
-  async update(c, id, v) { await fdb.collection(c).doc(id).set(pubSafe(c, v), { merge: true }); },
-  async del(c, id) { await fdb.collection(c).doc(id).delete(); },
+  async set(c, id, v) { const { id: _, ...r } = pubSafe(c, await splitCourseKeys(c, id, v)); await fdb.collection(c).doc(id).set(r); return id; },
+  async update(c, id, v) { await fdb.collection(c).doc(id).set(pubSafe(c, await splitCourseKeys(c, id, v)), { merge: true }); },
+  async del(c, id) { await fdb.collection(c).doc(id).delete(); if (c === 'courses') await fdb.collection('courseKeys').doc(id).delete().catch(() => {}); },
   /* أحدث n مستند حسب حقل (للقوائم التي تكبر بلا حد: المحاولات، الرسائل) */
   async recent(c, field, n) { const s = await fdb.collection(c).orderBy(field, 'desc').limit(n).get(); return s.docs.map(d => ({ id: d.id, ...d.data() })); },
   /* العدّ والمتوسط على السيرفر (تجميع Firestore): قراءة واحدة لكل 1000 مستند بدل قراءة كل مستند */
@@ -790,7 +792,14 @@ const Remote = {
     for (let i = 0; i < v.length; i += 30) { const s = await fdb.collection(c).where(field, 'in', v.slice(i, i + 30)).get(); out.push(...s.docs.map(d => ({ id: d.id, ...d.data() }))); }
     return out;
   },
-  avg(c, field, f) { return aggQuery(c, f, { avg: { field: { fieldPath: field } } }); }
+  avg(c, field, f) { return aggQuery(c, f, { avg: { field: { fieldPath: field } } }); },
+  /* القوائم الطويلة في الإدارة (الطلاب، القيود): صفحة من n مستند مرتبة تنازلياً بحقل، و next = آخر مستند لتحميل ما بعده */
+  async page(c, field, n, after = null) {
+    let q = fdb.collection(c).orderBy(field, 'desc'); if (after) q = q.startAfter(after);
+    const s = await q.limit(n).get(); return { rows: s.docs.map(d => ({ id: d.id, ...d.data() })), next: s.docs.length === n ? s.docs[s.docs.length - 1] : null };
+  },
+  /* البحث على السيرفر ببداية الحقل (فهرس الحقل المفرد التلقائي — بلا فهارس مركّبة) بدل قراءة المجموعة كلها */
+  async prefix(c, field, q, n) { const s = await fdb.collection(c).orderBy(field).startAt(q).endAt(q + '\uf8ff').limit(n).get(); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
 };
 /* حزمة compat لا تدعم count()، فيُستعمل REST مباشرة بتوكن المستخدم — القواعد تُطبَّق كما في أي استعلام */
 const AGG_OPS = { '==': 'EQUAL', '!=': 'NOT_EQUAL', '>': 'GREATER_THAN', '>=': 'GREATER_THAN_OR_EQUAL', '<': 'LESS_THAN', '<=': 'LESS_THAN_OR_EQUAL' };
@@ -862,6 +871,27 @@ const catalogFaqs = async () => (await catalog()).faqs || [];
 function pubSafe(c, v) {
   if (c !== 'courses' || !Array.isArray(v?.attachments)) return v;
   return { ...v, attachments: v.attachments.map(a => a.path ? { ...a, url: '' } : a) };
+}
+/* الاختبار الذاتي: الإجابات الصحيحة لا تُحفظ في مستند الدورة (يقرؤه الجميع) بل في courseKeys/{courseId} — للمشرف والسيرفر فقط.
+   أي حفظ لدورة فيه إجابات (q.answer) يفصلها هنا تلقائياً في Firebase: تُكتب courseKeys أولاً، ثم الدورة بلا إجابات.
+   التصحيح على السيرفر (الدالة submitQuiz). في الوضع التجريبي تبقى الإجابات في الدورة (لا سيرفر) */
+const KEYS_SENT = {};
+const keysSig = a => JSON.stringify(Object.keys(a || {}).sort().map(k => [k, a[k]]));
+async function splitCourseKeys(c, id, v) {
+  const qs = c === 'courses' && v?.exam && Array.isArray(v.exam.questions) ? v.exam.questions : null;
+  if (!qs || !qs.some(q => q && q.answer !== undefined)) return v;
+  const answers = {}; for (const q of qs) if (q && q.answer !== undefined) answers[q.id] = q.answer;
+  const sig = keysSig(answers);
+  if (KEYS_SENT[id] !== sig) { await fdb.collection('courseKeys').doc(id).set({ answers, updatedAt: Date.now() }); KEYS_SENT[id] = sig; }
+  return { ...v, exam: { ...v.exam, questions: qs.map(({ answer, ...q }) => q) } };
+}
+/* للمشرف: يعيد الإجابات من courseKeys إلى أسئلة الدورة (للعرض والتعديل). السؤال الذي فيه إجابة قديمة داخل الدورة تبقى كما هي */
+async function withKeys(c) {
+  const qs = c?.exam?.questions; if (!Array.isArray(qs) || !qs.length || !S.live) return c;
+  const k = (await safeGet('courseKeys', c.id))?.answers || {};
+  KEYS_SENT[c.id] = keysSig(k);
+  for (const q of qs) if (q.answer === undefined && k[q.id] !== undefined) q.answer = k[q.id];
+  return c;
 }
 async function resolveAtts(list) {
   if (!S.live) return list;
@@ -1179,7 +1209,7 @@ async function boot() {
       firebase.initializeApp(FIREBASE_CONFIG);
       /* App Check: يثبت أن الطلبات من موقعك لا من سكربت — يحمي من الإغراق والاستنزاف. يعمل حين تضع APPCHECK_SITE_KEY في config.js */
       if (typeof APPCHECK_SITE_KEY === 'string' && APPCHECK_SITE_KEY) {
-        try { await loadScript(base + 'firebase-app-check-compat.js'); firebase.appCheck().activate(new firebase.appCheck.ReCaptchaV3Provider(APPCHECK_SITE_KEY), true); S.appCheck = true; }
+        try { await loadScript(base + 'firebase-app-check-compat.js'); firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(APPCHECK_SITE_KEY), true); S.appCheck = true; }
         catch (e) { console.warn('App Check', e); }
       }
       fdb = firebase.firestore(); fauth = firebase.auth();

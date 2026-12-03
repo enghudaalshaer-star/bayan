@@ -76,6 +76,8 @@ async function adminCourses() {
   if (S.live && !(await safeGet('stats', 'catalog'))?.courses) DB.set('stats', 'catalog', { courses: courses.map(liteCourse), faqs: await safeList('faqs'), updatedAt: Date.now() }).catch(() => {});
   /* ترحيل لمرة واحدة: إزالة روابط تنزيل ملفات Storage من مستندات الدورات العامة (يبقى المسار) */
   if (S.live) for (const c of courses) if ((c.attachments || []).some(a => a.path && a.url)) DB.update('courses', c.id, { attachments: c.attachments }).catch(() => {});
+  /* ترحيل لمرة واحدة: نقل إجابات الاختبار الذاتي من مستند الدورة العام إلى courseKeys المحمية (يفصلها splitCourseKeys) */
+  if (S.live) for (const c of courses) if ((c.exam?.questions || []).some(q => q.answer !== undefined)) DB.update('courses', c.id, { exam: c.exam }).catch(e => console.warn('ترحيل إجابات', c.id, e));
   const pr = c => ({ academy: 0, ijaza: 1 })[c.program] ?? 2;
   courses.sort((a, b) => pr(a) - pr(b) || (pr(a) < 2 ? planSort(a, b) : (b.createdAt || 0) - (a.createdAt || 0)));
   const missing = academyCourses().filter(p => !courses.some(c => c.title.trim() === p.title || (p.program === 'ijaza' && c.program === 'ijaza' && (c.ijazaKey === p.ijazaKey || c.title.includes(p.title)))));
@@ -110,6 +112,7 @@ async function adminCourse(id) {
   const [c, ctypes, lv0, offx0] = await Promise.all([DB.get('courses', id), safeList('certTypes'), safeGet('courseLive', id), safeList('exams', { courseId: id })]);
   if (c) await resolveAtts(c.attachments || []);
   if (!c) return { active: 'courses', title: 'غير موجودة', html: '<div class="empty">الدورة غير موجودة.</div>' };
+  await withKeys(c); // إجابات الاختبار الذاتي من courseKeys (محمية) للعرض والتعديل
   c.lessons = c.lessons || []; c.exam = { ...DEFAULT_EXAM(), ...(c.exam || {}) };
   const lv = { url: '', meetingId: '', passcode: '', note: '', sessions: [], ...(lv0 || {}) }; delete lv.id;
   const saveLive = async () => { lv.updatedAt = Date.now(); await DB.set('courseLive', c.id, lv); };
@@ -132,7 +135,7 @@ async function adminCourse(id) {
       const attCount = () => { const p = $('#ac'); p.textContent = c.attachments.length; p.className = 'pill ' + (c.attachments.length ? 'ok' : 'mut'); };
       const lessonName = id => (c.lessons.find(l => l.id === id) || {}).title || '';
       const attForm = (a = {}) => `<div class="choice" role="radiogroup"><label><input type="radio" name="src" value="file" ${a.id && !a.path && !a.url?.startsWith('data:') ? '' : 'checked'}> ${ic('upload', 15)} رفع ملف</label><label><input type="radio" name="src" value="url" ${a.id && !a.path && !a.url?.startsWith('data:') ? 'checked' : ''}> ${ic('link', 15)} رابط</label></div>
-        <div data-src="file"><label class="upl-box drop" for="af"><span class="upl-prev">${ic('upload', 22)}</span><span><b id="afl">${a.id && (a.path || a.url?.startsWith('data:')) ? 'الملف مرفوع — اختر ملفاً لاستبداله' : 'اختر ملفاً أو اسحبه هنا'}</b><small>PDF، Word، Excel، صور، صوت، فيديو، أو أي ملف — حتى ${S.live ? '200' : '1.5'} ميغابايت${S.live ? '' : ' في الوضع التجريبي'}</small></span></label><input type="file" id="af" hidden><div class="upl-bar" id="apb" hidden><i></i></div></div>
+        <div data-src="file"><label class="upl-box drop" for="af"><span class="upl-prev">${ic('upload', 22)}</span><span><b id="afl">${a.id && (a.path || a.url?.startsWith('data:')) ? 'الملف مرفوع — اختر ملفاً لاستبداله' : 'اختر ملفاً أو اسحبه هنا'}</b><small>PDF، Word، Excel، صور، صوت، فيديو، أو أي ملف — حتى ${S.live ? '20' : '1.5'} ميغابايت${S.live ? '' : ' في الوضع التجريبي'}</small></span></label><input type="file" id="af" hidden><div class="upl-bar" id="apb" hidden><i></i></div></div>
         <label data-src="url" hidden>الرابط <span class="hint">Google Drive، يوتيوب، أو رابط مباشر لملف</span><input name="url" dir="ltr" placeholder="https://" value="${esc(a.path || a.url?.startsWith('data:') ? '' : a.url)}"></label>
         <label>العنوان<input name="title" required maxlength="120" value="${esc(a.title)}" placeholder="مثل: ملخص الدرس الأول"></label>
         <div class="row"><label>النوع<select name="kind">${Object.keys(ATT_KINDS).map(k => `<option value="${k}" ${a.kind === k ? 'selected' : ''}>${attKindName(k)}</option>`).join('')}</select></label>
@@ -347,7 +350,7 @@ async function adminCourse(id) {
       };
       const exam = () => {
         const ex = c.exam;
-        pane.innerHTML = `<p class="xwarn">${ic('info', 16)} <span>الاختبار الذاتي يُصحَّح في متصفح الطالب، فإجاباته الصحيحة موجودة في بيانات الدورة ويستطيع طالب متمرّس رؤيتها — <b>للتدريب والمراجعة فقط</b>. ${+c.offExams ? 'لهذه المادة امتحانات رسمية، فهو لا يُصدر شهادة.' : ''} للامتحانات الرسمية استعمل تبويب <a href="#" data-goto="offx" style="color:var(--teal)">«الامتحانات الرسمية»</a>.</span></p>
+        pane.innerHTML = `<p class="xwarn">${ic('info', 16)} <span>إجابات الاختبار الذاتي محفوظة في مكان محمي ويُصحَّح على السيرفر، لكن مدته وموعده يُضبطان في متصفح الطالب — <b>للتدريب والدورات العامة</b>. ${+c.offExams ? 'لهذه المادة امتحانات رسمية، فهو لا يُصدر شهادة.' : ''} للامتحانات الرسمية استعمل تبويب <a href="#" data-goto="offx" style="color:var(--teal)">«الامتحانات الرسمية»</a>.</span></p>
           <form class="form panel" id="fe" style="margin-bottom:20px"><h3>إعدادات الاختبار</h3>
           <div class="row"><label>درجة النجاح %<input name="passScore" type="number" min="1" max="100" value="${ex.passScore}"></label><label>المدة بالدقائق <span class="hint">0 = مفتوحة</span><input name="duration" type="number" min="0" value="${ex.duration}"></label></div>
           <div class="row"><label>عدد المحاولات <span class="hint">0 = غير محدود</span><input name="maxAttempts" type="number" min="0" value="${ex.maxAttempts}"></label><div style="display:grid;gap:8px;align-content:end">
@@ -358,7 +361,7 @@ async function adminCourse(id) {
           <div><button class="btn btn-primary">حفظ الإعدادات</button></div></form>
           <div class="toolbar"><h3 class="grow">الأسئلة (${ex.questions.length})</h3><button class="btn btn-primary btn-sm" id="addQ">${ic('plus', 16)} سؤال جديد</button></div>
           ${ex.questions.length ? `<div class="rowlist">${ex.questions.map((q, i) => `<div class="ritem"><span class="tick">${i + 1}</span><div class="grow"><strong>${esc(q.text)}</strong><br><small>${q.type === 'tf' ? 'صح أو خطأ' : 'اختيار من متعدد'} — الصحيحة: ${esc(q.options[q.answer])}</small></div><div class="acts"><button class="icon-btn sm" data-qe="${i}" title="تعديل">${ic('edit', 16)}</button><button class="icon-btn sm danger" data-qr="${i}" title="حذف">${ic('trash', 16)}</button></div></div>`).join('')}</div>`
-            : `<div class="empty">${ic('quiz', 34)}<p>بلا أسئلة تصدر الشهادة بمجرد إتمام الدروس. أضف أسئلة لتفعيل الاختبار.</p></div>`}`;
+            : `<div class="empty">${ic('quiz', 34)}<p>بلا أسئلة لا تصدر شهادة لهذه الدورة (إلا من «الشهادات» يدوياً). أضف أسئلة لتفعيل الاختبار والشهادة.</p></div>`}`;
         $('#fe').onsubmit = async e => {
           e.preventDefault(); const fd = new FormData(e.target);
           Object.assign(ex, { passScore: +fd.get('passScore') || 60, duration: +fd.get('duration') || 0, maxAttempts: +fd.get('maxAttempts') || 0, shuffle: !!fd.get('shuffle'), reveal: fd.get('reveal'), autoCert: !!fd.get('autoCert'), requireLessons: !!fd.get('requireLessons') });
@@ -380,12 +383,22 @@ async function adminCourse(id) {
 
 /* الطلاب: الحسابات والقيود فقط. عدد دورات كل طالب وشهاداته من عدّادين في مستنده (nEnr / nCert) تحدّثهما الدوال،
    وتفاصيل الطالب (تسجيلاته ومحاولاته) تُجلب عند فتحها فقط */
+/* القوائم الطويلة: حتى BIG_LIST مستند تُقرأ كاملة كما هي. فوق ذلك تُقرأ صفحات من PAGE_N (أحدثها أولاً) مع «تحميل المزيد»،
+   والبحث على السيرفر ببداية الاسم أو اسم المستخدم أو الجوال — فلا يكلّف فتح القسم قراءة كل الطلاب */
+const BIG_LIST = window.BAYAN_BIG || 300, PAGE_N = window.BAYAN_PAGE || 50;
+const debounce = (fn, ms = 400) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const uniqById = l => [...new Map(l.map(x => [x.id, x])).values()];
 async function adminStudents() {
-  const [users, courses, records] = await Promise.all(['users', 'courses', 'records'].map(c => safeList(c)));
-  const d = { users, courses, records };
+  const [courses, total] = await Promise.all([safeList('courses'), S.live ? DB.count('users').catch(() => 0) : 0]);
+  const paged = total > BIG_LIST;
+  let next = null, users, records;
+  if (paged) { const r = await DB.page('users', 'createdAt', PAGE_N); users = r.rows; next = r.next; records = await DB.listIn('records', 'uid', users.map(u => u.id)).catch(() => []); }
+  else [users, records] = await Promise.all([safeList('users'), safeList('records')]);
+  const d = { users, courses, records, found: null };
   if (!S.live) { const [en, ce] = await Promise.all([safeList('enrollments'), safeList('certificates')]); for (const u of users) { u.nEnr = en.filter(e => e.uid === u.id).length; u.nCert = ce.filter(c => c.uid === u.id).length; } }
   const cnt = v => v == null ? '<span class="muted">—</span>' : Math.max(0, +v || 0);
-  const rows = () => d.users.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const rows = () => (d.found || d.users).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const byId = id => d.users.find(x => x.id === id) || d.found?.find(x => x.id === id);
   const studentForm = (u = {}) => `<label>الاسم الكامل<input name="name" required value="${esc(u.name)}"></label>
     <label>الاسم بالإنجليزية <span class="hint">للشهادة</span><input name="nameEn" dir="ltr" value="${esc(u.nameEn)}"></label>
     ${u.id ? '' : `<label>اسم المستخدم <span class="hint">أحرف إنجليزية وأرقام</span><input name="username" required pattern="[A-Za-z0-9_.]{3,20}" dir="ltr"></label>`}
@@ -394,11 +407,16 @@ async function adminStudents() {
   return {
     active: 'students', title: 'الطلاب',
     actions: `<button class="btn btn-ghost btn-sm" id="csv">${ic('download', 16)} تصدير</button><button class="btn btn-primary btn-sm" id="addS">${ic('plus', 16)} طالب جديد</button>`,
-    html: `<div class="toolbar"><label class="searchbox grow">${ic('search', 18)}<span class="sr">بحث</span><input id="q" placeholder="ابحث بالاسم أو اسم المستخدم أو الجوال"></label></div><div id="tbl"></div>`,
+    html: `<div class="toolbar"><label class="searchbox grow">${ic('search', 18)}<span class="sr">بحث</span><input id="q" placeholder="${paged ? 'ابحث ببداية الاسم أو اسم المستخدم أو الجوال' : 'ابحث بالاسم أو اسم المستخدم أو الجوال'}"></label></div>${paged ? `<p class="hint" id="pinfo"></p>` : ''}<div id="tbl"></div><div id="more" style="text-align:center;margin-top:14px"></div>`,
     mount() {
       let q = '';
       const draw = () => {
         const list = rows().filter(u => !q || (u.name + u.username + (u.phone || '')).toLowerCase().includes(q));
+        if (paged) {
+          $('#pinfo').textContent = d.found ? `نتائج البحث على السيرفر (${d.found.length})` : `يُعرض ${d.users.length} من ${total} طالب — الأحدث أولاً`;
+          $('#more').innerHTML = !d.found && next ? `<button class="btn btn-ghost btn-sm" id="moreB">${ic('down', 15)} تحميل المزيد</button>` : '';
+          $('#moreB') && ($('#moreB').onclick = async e => { e.target.disabled = true; try { const r = await DB.page('users', 'createdAt', PAGE_N, next); next = r.next; d.users.push(...r.rows); d.records.push(...await DB.listIn('records', 'uid', r.rows.map(u => u.id)).catch(() => [])); draw(); } catch (err) { toast(err.message, 'err'); e.target.disabled = false; } });
+        }
         $('#tbl').innerHTML = list.length ? `<div class="tbl-wrap"><table><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>الرقم الجامعي</th><th>الجوال</th><th>الدورات</th><th>الشهادات</th><th>الحالة</th><th></th></tr></thead><tbody>${list.map(u => `<tr>
           <td><strong>${esc(u.name)}</strong><br><small class="muted">منذ ${fmtDate(u.createdAt)}</small></td><td dir="ltr" style="text-align:end">${esc(u.username)}</td><td>${d.records.filter(r => r.uid === u.id).map(r => `<span dir="ltr">${esc(r.studentNo)}</span> <small class="muted">${esc(programName(r.program))}</small>`).join('<br>') || '<span class="muted">—</span>'}</td><td dir="ltr" style="text-align:end">${esc(u.phone || '—')}</td>
           <td>${cnt(u.nEnr)}</td><td>${cnt(u.nCert)}</td>
@@ -406,7 +424,16 @@ async function adminStudents() {
           <td><div class="acts"><button class="icon-btn sm" data-a="view" data-id="${u.id}" title="التفاصيل">${ic('eye', 16)}</button><a class="icon-btn sm" href="#/transcript/${u.id}" title="كشف الدرجات">${ic('file', 16)}</a><button class="icon-btn sm" data-a="enroll" data-id="${u.id}" title="التسجيل في دورات">${ic('book', 16)}</button><button class="icon-btn sm" data-a="edit" data-id="${u.id}" title="تعديل">${ic('edit', 16)}</button>${Auth.canReset ? `<button class="icon-btn sm" data-a="pw" data-id="${u.id}" title="كلمة مرور جديدة">${ic('key', 16)}</button>` : ''}<button class="icon-btn sm" data-a="toggle" data-id="${u.id}" title="${u.disabled ? 'تفعيل' : 'إيقاف'}">${ic(u.disabled ? 'check' : 'ban', 16)}</button><button class="icon-btn sm danger" data-a="del" data-id="${u.id}" title="حذف">${ic('trash', 16)}</button></div></td></tr>`).join('')}</tbody></table></div>`
           : `<div class="empty">${ic('users', 36)}<p>${q ? 'لا نتائج مطابقة.' : 'لا يوجد طلاب بعد. أضف طالباً أو فعّل التسجيل الذاتي من الإعدادات.'}</p></div>`;
       };
-      $('#q').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+      /* البحث: محلياً في القائمة الصغيرة، وعلى السيرفر في الكبيرة (حرفان على الأقل) */
+      const remote = debounce(async raw => {
+        if (raw.length < 2) { d.found = null; draw(); return; }
+        try {
+          const lo = raw.toLowerCase(), res = uniqById((await Promise.all([DB.prefix('users', 'username', lo, 30), DB.prefix('users', 'name', raw, 30), DB.prefix('users', 'phone', raw, 30)])).flat());
+          const have = new Set(d.records.map(r => r.uid)); d.records.push(...await DB.listIn('records', 'uid', res.map(u => u.id).filter(id => !have.has(id))).catch(() => []));
+          if ($('#q').value.trim() === raw) { d.found = res; draw(); }
+        } catch (err) { toast(err.message, 'err'); }
+      });
+      $('#q').oninput = e => { const raw = e.target.value.trim(); q = raw.toLowerCase(); if (paged) { if (!raw) { d.found = null; draw(); } else remote(raw); } else draw(); };
       $('#addS').onclick = () => modal('طالب جديد', studentForm(), {
         submitText: 'إضافة الطالب', onSubmit: async (fd, f) => {
           const data = { name: fd.get('name').trim(), nameEn: fd.get('nameEn').trim(), username: fd.get('username').trim(), password: fd.get('password'), phone: readPhone(fd, 'phone') };
@@ -415,9 +442,13 @@ async function adminStudents() {
           modal('أُضيف الطالب', `<p>أرسل للطالب بيانات الدخول:</p><pre class="code">${esc(location.href.replace(/[^/]*$/, ''))}#/login\nاسم المستخدم: ${esc(data.username.toLowerCase())}\nكلمة المرور: ${esc(data.password)}</pre>`, { noFoot: true });
         }
       });
-      $('#csv').onclick = () => downloadFile('students.csv', toCSV([['الاسم', 'اسم المستخدم', 'الجوال', 'تاريخ التسجيل', 'عدد الدورات', 'عدد الشهادات', 'الحالة'], ...rows().map(u => [u.name, u.username, u.phone, fmtDate(u.createdAt), Math.max(0, +u.nEnr || 0), Math.max(0, +u.nCert || 0), u.disabled ? 'موقوف' : 'نشط'])]));
+      $('#csv').onclick = async () => {
+        let all = rows();
+        if (paged) { if (!(await confirmBox(`يقرأ التصدير حسابات الطلاب كلها (${total} قراءة تقريباً). متابعة؟`, 'تصدير'))) return; all = (await safeList('users')).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); }
+        downloadFile('students.csv', toCSV([['الاسم', 'اسم المستخدم', 'الجوال', 'تاريخ التسجيل', 'عدد الدورات', 'عدد الشهادات', 'الحالة'], ...all.map(u => [u.name, u.username, u.phone, fmtDate(u.createdAt), Math.max(0, +u.nEnr || 0), Math.max(0, +u.nCert || 0), u.disabled ? 'موقوف' : 'نشط'])]));
+      };
       $('#tbl').onclick = async e => {
-        const b = e.target.closest('[data-a]'); if (!b) return; const u = d.users.find(x => x.id === b.dataset.id); if (!u) return;
+        const b = e.target.closest('[data-a]'); if (!b) return; const u = byId(b.dataset.id); if (!u) return;
         const a = b.dataset.a;
         if (a === 'edit') modal('تعديل بيانات الطالب', studentForm(u), { onSubmit: async fd => { const v = { name: fd.get('name').trim(), nameEn: fd.get('nameEn').trim(), phone: readPhone(fd, 'phone') }; await DB.update('users', u.id, v); Object.assign(u, v); draw(); toast('حُفظت البيانات', 'ok'); } });
         if (a === 'pw') modal('كلمة مرور جديدة', `<label>كلمة المرور الجديدة لـ ${esc(u.name)}<input name="p" required minlength="6" dir="ltr" value="${Math.random().toString(36).slice(2, 10)}"></label>`, { onSubmit: async fd => { await Auth.resetPassword(u.id, fd.get('p')); toast('تغيّرت كلمة المرور', 'ok'); } });
@@ -426,9 +457,9 @@ async function adminStudents() {
           if (!(await confirmBox(`حذف الطالب «${esc(u.name)}» مع تسجيلاته ونتائجه؟ تبقى شهاداته الصادرة قابلة للتحقق.${S.live ? '<br><small class="muted">ملاحظة: احذف حسابه أيضاً من Firebase ← Authentication.</small>' : ''}`, 'حذف'))) return;
           for (const col of ['enrollments', 'attempts', 'applications']) for (const x of await safeList(col, { uid: u.id })) await DB.del(col, x.id);
           for (const col of ['sittings', 'sitPapers', 'grades', 'marks']) for (const x of await safeList(col, { uid: u.id })) await DB.del(col, x.id);
-          for (const [c, l] of [['records', d.records], ['regs', await safeList('regs', { uid: u.id })]]) for (const x of l.filter(x => x.uid === u.id)) await DB.del(c, x.id);
+          for (const [c, l] of [['records', await safeList('records', { uid: u.id })], ['regs', await safeList('regs', { uid: u.id })]]) for (const x of l.filter(x => x.uid === u.id)) await DB.del(c, x.id);
           for (const p of ADM_PROGS) { await deleteAttachmentFile({ path: `apps/${u.id}/${p}.jpg` }); await DB.del('appFiles', `${u.id}_${p}`).catch(() => {}); }
-          await DB.del('users', u.id); d.users = d.users.filter(x => x.id !== u.id); d.records = d.records.filter(x => x.uid !== u.id); draw(); toast('حُذف الطالب');
+          await DB.del('users', u.id); d.users = d.users.filter(x => x.id !== u.id); if (d.found) d.found = d.found.filter(x => x.id !== u.id); d.records = d.records.filter(x => x.uid !== u.id); draw(); toast('حُذف الطالب');
         }
         if (a === 'enroll') {
           const mine = (await safeList('enrollments', { uid: u.id })).map(x => x.courseId);
@@ -590,6 +621,7 @@ async function adminExam(id, tab = '') {
   if (!e0) return { active: 'results', title: 'غير موجود', html: '<div class="empty">الامتحان غير موجود أو حُذف.</div>' };
   const ex = { ...DEFAULT_OFFEXAM(e0.kind), ...e0, draw: { ...DEFAULT_OFFEXAM(e0.kind).draw, ...(e0.draw || {}) } };
   const [c, paper, key, terms] = await Promise.all([safeGet('courses', ex.courseId), safeGet('examPapers', id), safeGet('examKeys', id), safeList('terms')]);
+  if (c) await withKeys(c);
   const bank = paper?.questions || [], keys = key?.answers || {};
   const tabs = [['', 'الإعدادات', 'settings'], ['questions', `بنك الأسئلة <span class="pill mut">${bank.length}</span>`, 'quiz'], ['grading', 'التسليمات والتصحيح', 'check']];
   if (!tabs.some(t => t[0] === (tab || ''))) tab = '';
@@ -1162,36 +1194,57 @@ async function adminRegistry(tab = '') {
       }
     };
   }
-  const recs = await DB.list('records');
+  /* القيود الكثيرة (فوق BIG_LIST): لا تُقرأ كلها — تُقرأ قيود الدفعة المختارة (أحدث دفعة افتراضياً) أو حسب الفلاتر، والبحث على السيرفر */
+  const total = S.live ? await DB.count('records').catch(() => 0) : 0, paged = total > BIG_LIST;
+  const cohorts = paged ? await cohortsList() : [];
+  const recs = paged ? (cohorts[0] ? await safeList('records', { cohort: cohorts[0] }) : []) : await DB.list('records');
   if (!S.live) { const rg = await safeList('regs'); for (const r of recs) r.nTerms = rg.filter(g => g.uid === r.uid && g.program === r.program).length; }
+  const allCohorts = () => [...new Set([...cohorts, ...cohortList(recs)])];
   const nT = r => r.nTerms == null ? '—' : Math.max(0, +r.nTerms || 0);
   return {
     ...base, actions: `<button class="btn btn-ghost btn-sm" id="csv">${ic('download', 16)} تصدير</button><button class="btn btn-primary btn-sm" id="addR">${ic('plus', 16)} قيد طالب يدوياً</button>`,
-    html: `${tabs}<div class="toolbar"><select id="pf" style="max-width:200px">${progOpts('')}</select><select id="lf" style="max-width:220px"><option value="">كل المستويات</option>${levelOpts(0)}${IJAZA_PLAN.map(t => `<option value="t:${t.key}">${esc(t.title)}</option>`).join('')}</select><select id="cf" style="max-width:190px"><option value="">كل الدفعات</option>${cohortList(recs).map(c => `<option>${esc(c)}</option>`).join('')}</select><select id="sf2" style="max-width:170px"><option value="">كل الحالات</option>${Object.entries(REC_ST).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select>
-      <label class="searchbox grow">${ic('search', 18)}<span class="sr">بحث</span><input id="q" placeholder="الاسم أو الرقم الجامعي أو الدفعة"></label></div>
+    html: `${tabs}<div class="toolbar"><select id="pf" style="max-width:200px">${progOpts('')}</select><select id="lf" style="max-width:220px"><option value="">كل المستويات</option>${levelOpts(0)}${IJAZA_PLAN.map(t => `<option value="t:${t.key}">${esc(t.title)}</option>`).join('')}</select><select id="cf" style="max-width:190px"><option value="">كل الدفعات</option>${allCohorts().map(c => `<option ${paged && c === cohorts[0] ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><select id="sf2" style="max-width:170px"><option value="">كل الحالات</option>${Object.entries(REC_ST).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select>
+      <label class="searchbox grow">${ic('search', 18)}<span class="sr">بحث</span><input id="q" placeholder="${paged ? 'ابحث في كل القيود ببداية الاسم أو الرقم الجامعي' : 'الاسم أو الرقم الجامعي أو الدفعة'}"></label></div>${paged ? `<p class="hint" id="pinfo"></p>` : ''}
       <div class="bulk" id="bulk" hidden><b id="bn"></b><button class="btn btn-ghost btn-sm" id="promo">${ic('up', 15)} ترفيع إلى الفصل التالي</button><select id="bst" style="max-width:170px"><option value="">تغيير الحالة إلى…</option>${Object.entries(REC_ST).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
       <div id="tbl"></div>`,
     mount() {
-      let q = ''; const sel = new Set();
-      const vis = () => recs.filter(r => (!$('#pf').value || r.program === $('#pf').value) && (!$('#lf').value || ($('#lf').value.startsWith('t:') ? r.track === $('#lf').value.slice(2) : r.program === 'academy' && +r.level === +$('#lf').value)) && (!$('#sf2').value || r.status === $('#sf2').value) && (!$('#cf').value || r.cohort === $('#cf').value) && (!q || [r.name, r.studentNo, r.cohort, r.username].join(' ').toLowerCase().includes(q)))
+      let q = '', found = null; const sel = new Set();
+      const pool = () => found || recs;
+      /* في القائمة الكبيرة: الفلاتر تُرسل للسيرفر (تساوٍ فقط — بلا فهارس مركّبة)، ودون أي فلتر لا يُقرأ شيء */
+      const serverF = () => { const f = {}, pv = $('#pf').value, lv = $('#lf').value; if (pv) f.program = pv; if ($('#sf2').value) f.status = $('#sf2').value; if ($('#cf').value) f.cohort = $('#cf').value;
+        if (lv) { if (lv.startsWith('t:')) f.track = lv.slice(2); else { f.program = 'academy'; f.level = +lv; } } return f; };
+      const reload = async () => {
+        const f = serverF(); recs.length = 0;
+        if (Object.keys(f).length) { try { recs.push(...await safeList('records', f)); } catch (err) { toast(err.message, 'err'); } }
+        draw();
+      };
+      const vis = () => pool().filter(r => !!found || (!$('#pf').value || r.program === $('#pf').value) && (!$('#lf').value || ($('#lf').value.startsWith('t:') ? r.track === $('#lf').value.slice(2) : r.program === 'academy' && +r.level === +$('#lf').value)) && (!$('#sf2').value || r.status === $('#sf2').value) && (!$('#cf').value || r.cohort === $('#cf').value) && (!q || [r.name, r.studentNo, r.cohort, r.username].join(' ').toLowerCase().includes(q)))
         .sort((a, b) => String(a.studentNo).localeCompare(String(b.studentNo)));
       const bulk = () => { $('#bulk').hidden = !sel.size; $('#bn').textContent = `${sel.size} محدّد`; };
       const draw = () => {
         const l = vis();
+        if (paged) $('#pinfo').textContent = found ? `نتائج البحث في كل القيود (${found.length})` : Object.keys(serverF()).length ? `${recs.length} قيداً مطابقاً للفلاتر — من ${total}` : `اختر دفعة أو برنامجاً أو حالة، أو ابحث — ${total} قيداً`;
         $('#tbl').innerHTML = l.length ? `<div class="tbl-wrap"><table><thead><tr><th><input type="checkbox" id="all" aria-label="تحديد الكل"></th><th>الرقم الجامعي</th><th>الطالب</th><th>البرنامج والمستوى</th><th>الدفعة</th><th>الفصول</th><th>الحالة</th><th></th></tr></thead><tbody>${l.map(r => `<tr>
           <td><input type="checkbox" data-sel="${r.id}" ${sel.has(r.id) ? 'checked' : ''}></td><td dir="ltr" style="text-align:end"><b>${esc(r.studentNo || '—')}</b></td><td><strong>${esc(r.name)}</strong><br><small class="muted" dir="ltr">${esc(r.username || '')}</small></td>
           <td>${esc(programName(r.program))}<br><small class="muted">${esc(recLevel(r))}</small></td><td>${esc(r.cohort || '—')}</td><td>${nT(r)}</td><td>${stPill(REC_ST, r.status)}</td>
           <td><div class="acts"><button class="icon-btn sm" data-a="view" data-id="${r.id}" title="الفصول">${ic('eye', 16)}</button><button class="icon-btn sm" data-a="edit" data-id="${r.id}" title="تعديل القيد">${ic('edit', 16)}</button></div></td></tr>`).join('')}</tbody></table></div>`
-          : `<div class="empty">${ic('users', 36)}<p>${recs.length ? 'لا سجلات مطابقة.' : 'لا يوجد طلاب مقيّدون بعد. يُقيَّد الطالب عند قبول طلبه من «القبول»، أو يدوياً من الزر أعلاه.'}</p></div>`;
+          : `<div class="empty">${ic('users', 36)}<p>${recs.length || paged ? 'لا سجلات مطابقة.' : 'لا يوجد طلاب مقيّدون بعد. يُقيَّد الطالب عند قبول طلبه من «القبول»، أو يدوياً من الزر أعلاه.'}</p></div>`;
         $('#all') && ($('#all').onchange = e => { l.forEach(r => e.target.checked ? sel.add(r.id) : sel.delete(r.id)); draw(); });
         bulk();
       };
-      ['#pf', '#lf', '#cf', '#sf2'].forEach(s => $(s).onchange = () => { sel.clear(); draw(); });
-      $('#q').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+      ['#pf', '#lf', '#cf', '#sf2'].forEach(s => $(s).onchange = () => { sel.clear(); paged ? reload() : draw(); });
+      const remote = debounce(async raw => {
+        if (raw.length < 2) { found = null; draw(); return; }
+        try {
+          const res = uniqById((await Promise.all([DB.prefix('records', 'studentNo', raw, 30), DB.prefix('records', 'name', raw, 30), DB.prefix('records', 'username', raw.toLowerCase(), 30)])).flat());
+          if ($('#q').value.trim() === raw) { found = res; sel.clear(); draw(); }
+        } catch (err) { toast(err.message, 'err'); }
+      });
+      $('#q').oninput = e => { const raw = e.target.value.trim(); if (paged) { q = ''; if (!raw) { found = null; draw(); } else remote(raw); } else { q = raw.toLowerCase(); draw(); } };
       $('#csv').onclick = () => downloadFile('records.csv', toCSV([['الرقم الجامعي', 'الاسم', 'الاسم بالإنجليزية', 'اسم المستخدم', 'البرنامج', 'المستوى / المسار', 'الدفعة', 'الحالة', 'تاريخ القبول', 'عدد الفصول'], ...vis().map(r => [r.studentNo, r.name, r.nameEn, r.username, programName(r.program), recLevel(r), r.cohort, (REC_ST[r.status] || [r.status])[0], fmtDate(r.admittedAt), nT(r)])]));
       const upd = async (r, v) => { v.updatedAt = Date.now(); await DB.update('records', r.id, v); Object.assign(r, v); };
       $('#promo').onclick = async () => {
-        const l = recs.filter(r => sel.has(r.id) && r.program === 'academy' && r.status === 'active');
+        const l = pool().filter(r => sel.has(r.id) && r.program === 'academy' && r.status === 'active');
         if (!l.length) { toast('الترفيع للطلاب المنتظمين في البرنامج الأكاديمي فقط', 'err'); return; }
         const fin = l.filter(r => +r.level >= 4).length, nt = openTerms(terms).find(t => +t.startsAt > Date.now());
         if (!(await confirmBox(`ترفيع ${l.length} طالب إلى الفصل التالي؟${fin ? `<br><small class="muted">${fin} منهم في الفصل الرابع، فتصبح حالتهم «أنهى المواد».</small>` : ''}<br><small class="muted">${nt ? `ويُقيَّدون في «${esc(nt.name)}» فتُفتح لهم مواد مستواهم الجديد.` : 'لا يوجد فصل قادم الآن؛ قيّدهم لاحقاً من صفحة الفصل. الأفضل الترفيع بزر «إنهاء الفصل» في صفحة فصلهم.'}</small>`, 'ترفيع'))) return;
@@ -1202,7 +1255,7 @@ async function adminRegistry(tab = '') {
         } catch (err) { toast(err.message, 'err'); }
       };
       $('#bst').onchange = async e => {
-        const s = e.target.value; e.target.value = ''; if (!s) return; const l = recs.filter(r => sel.has(r.id));
+        const s = e.target.value; e.target.value = ''; if (!s) return; const l = pool().filter(r => sel.has(r.id));
         if (!(await confirmBox(`تغيير حالة ${l.length} طالب إلى «${REC_ST[s][0]}»؟`, 'تغيير'))) return;
         try { for (const r of l) await upd(r, { status: s }); sel.clear(); draw(); toast('حُدّثت الحالات', 'ok'); } catch (err) { toast(err.message, 'err'); }
       };
@@ -1217,12 +1270,12 @@ async function adminRegistry(tab = '') {
           <label>الطالب<select name="uid" required><option value="">اختر</option>${free.map(u => `<option value="${u.id}">${esc(u.name)} — ${esc(u.username || '')}</option>`).join('')}</select></label>
           <label>البرنامج<select name="program" id="rp">${progOpts('academy', '')}</select></label>
           <label data-pp="academy">يبدأ من<select name="level">${levelOpts(1)}</select></label><label data-pp="ijaza">المسار<select name="track">${trackOpts('')}</select></label>
-          ${cohortField(recs, S.settings.admCohort || 'دفعة ' + new Date().getFullYear())}
+          ${cohortField(allCohorts().map(c => ({ cohort: c })), S.settings.admCohort || 'دفعة ' + new Date().getFullYear())}
           <label data-pp="academy">يُقيَّد في الفصل<select name="term">${termOpts(terms, intakeTerm(terms)?.id || '')}</select></label>`, {
           onOpen: f => { const pp = () => $$('[data-pp]', f).forEach(el => el.hidden = el.dataset.pp !== $('#rp', f).value); $('#rp', f).onchange = pp; pp(); },
           onSubmit: async fd => {
             const u = um[fd.get('uid')], p = fd.get('program'), id = `${u.id}_${p}`;
-            if (recs.some(r => r.id === id)) throw new Error('هذا الطالب مقيّد في البرنامج من قبل');
+            if (recs.some(r => r.id === id) || (paged && await safeGet('records', id))) throw new Error('هذا الطالب مقيّد في البرنامج من قبل');
             const r = { uid: u.id, program: p, track: p === 'ijaza' ? fd.get('track') : '', level: p === 'academy' ? +fd.get('level') : 0, status: 'active', studentNo: await nextStudentNo(p), cohort: fd.get('cohort').trim(), name: u.name, nameEn: u.nameEn || '', username: u.username || '', admittedAt: Date.now(), appId: '', updatedAt: Date.now() };
             await DB.set('records', id, r); recs.push({ id, ...r, nTerms: 0 }); await addCohort(r.cohort);
             const extra = p === 'academy' ? await placeStudent(r, terms.find(x => x.id === fd.get('term')), courses) : '';
@@ -1232,7 +1285,7 @@ async function adminRegistry(tab = '') {
       };
       $('#tbl').onclick = async e => {
         const cb = e.target.closest('[data-sel]'); if (cb) { cb.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel); bulk(); return; }
-        const b = e.target.closest('[data-a]'); if (!b) return; const r = recs.find(x => x.id === b.dataset.id); if (!r) return;
+        const b = e.target.closest('[data-a]'); if (!b) return; const r = pool().find(x => x.id === b.dataset.id); if (!r) return;
         if (b.dataset.a === 'edit') modal(`قيد ${esc(r.name)} — ${esc(r.studentNo)}`, recForm(r), {
           onSubmit: async fd => { const v = { status: fd.get('status'), cohort: fd.get('cohort').trim() }; if (r.program === 'academy') v.level = +fd.get('level'); else v.track = fd.get('track'); await upd(r, v); await addCohort(v.cohort); draw(); toast('حُفظ القيد', 'ok'); }
         });
@@ -1933,20 +1986,16 @@ service cloud.firestore {
     // الأسئلة الشائعة: يقرؤها الجميع، ويكتبها المشرف
     match /faqs/{id} { allow read: if true; allow write: if isAdmin(); }
 
-    // محاولات «الاختبار الذاتي» (تدريبي): للمسجّل في الدورة فقط وبحقول محددة.
-    // الدرجة هنا للعرض فقط — الشهادة يُصدرها السيرفر بعد إعادة التصحيح من الإجابات
+    // إجابات «الاختبار الذاتي» في الدورة: للمشرف فقط (مستند الدورة نفسه يقرؤه الجميع، فلا إجابات فيه)
+    match /courseKeys/{id} { allow read, write: if isAdmin(); }
+    // محاولات «الاختبار الذاتي»: يصحّحها ويكتبها السيرفر فقط (الدالة submitQuiz) — المتصفح لا يكتب درجته
     match /attempts/{id} {
       allow read: if isAdmin() || own(resource.data);
-      allow create: if isAdmin() || (own(request.resource.data) && notBlocked()
-        && request.resource.data.keys().hasOnly(['uid','userName','courseId','courseTitle','score','correct','total','passed','at','answers'])
-        && request.resource.data.answers is map && request.resource.data.answers.size() <= 300
-        && okLen(request.resource.data, 'userName', 120) && okLen(request.resource.data, 'courseTitle', 200)
-        && exists(/databases/$(db)/documents/enrollments/$(request.auth.uid + '_' + request.resource.data.courseId)));
+      allow create: if isAdmin();
       allow update, delete: if isAdmin();
     }
   }
-}
-`;
+}`;
 
 async function adminSettings() {
   const st = S.settings;
@@ -2057,7 +2106,7 @@ async function adminSettings() {
         b.disabled = true; try { await loadDemo(); const n = await removeDemo(s => { b.textContent = s; }); toast(`حُذف ${n} سجلاً تجريبياً`, 'ok'); route(); } catch (err) { toast(err.message, 'err'); b.disabled = false; }
       };
       $('#exp').onclick = async () => {
-        const out = {}; for (const c of ['settings', 'courses', 'users', 'enrollments', 'attempts', 'certificates', 'certTypes', 'certAssets', 'courseLive', 'messages', 'applications', 'appFiles', 'records', 'terms', 'regs', 'counters', 'exams', 'examPapers', 'examKeys', 'sittings', 'sitPapers', 'grades', 'marks', 'faqs']) out[c] = Object.fromEntries((await safeList(c)).map(({ id, ...r }) => [id, r]));
+        const out = {}; for (const c of ['settings', 'courses', 'courseKeys', 'users', 'enrollments', 'attempts', 'certificates', 'certTypes', 'certAssets', 'courseLive', 'messages', 'applications', 'appFiles', 'records', 'terms', 'regs', 'counters', 'exams', 'examPapers', 'examKeys', 'sittings', 'sitPapers', 'grades', 'marks', 'faqs']) out[c] = Object.fromEntries((await safeList(c)).map(({ id, ...r }) => [id, r]));
         downloadFile(`bayan-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out, null, 1), 'application/json');
       };
       $('#imp') && ($('#imp').onchange = async e => {
