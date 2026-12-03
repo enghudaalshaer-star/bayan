@@ -7,8 +7,8 @@
    2) gradeOnSubmit  : عند التسليم يصحّح الاختيار وصح/خطأ والقصير المطابق، ويكتب grades
                        (دون إعلانها). المقالي يبقى للمشرف.
    3) closeExpired   : كل 10 دقائق يسلّم أوراق من انتهى وقته ولم يسلّم (فتُصحَّح تلقائياً).
-   4) issueCert      : يُصدر شهادة الدورة للطالب بعد التحقق على السيرفر (التسجيل، إتمام الدروس، أو إعادة تصحيح
-                       محاولة الاختبار من إجاباتها). الاسم يؤخذ من القيد أو الحساب — لا من المتصفح.
+   4) issueCert      : يُصدر شهادة الدورة للطالب بعد التحقق على السيرفر (التسجيل، وإعادة تصحيح محاولة الاختبار
+                       من إجاباتها). لا شهادة بإتمام الدروس وحده: الدورة بلا اختبار لا تُصدر شهادة إلا من الإدارة. الاسم يؤخذ من القيد أو الحساب — لا من المتصفح.
    5) certStats      : يحدّث عدد الشهادات في stats/public (تعرضه الصفحة الرئيسية بدل قراءة كل الشهادات).
    6) syncUserAuth   : إيقاف الطالب (users.disabled) يوقف حسابه في Firebase Auth ويُنهي جلساته،
                        وحذف مستنده يحذف حساب الدخول.
@@ -17,6 +17,8 @@
    8) enrollStats    : عدد دورات كل طالب users.nEnr، و certStats يحدّث users.nCert أيضاً (قسم «الطلاب» لا يقرأ كل التسجيلات).
       regStats       : عدد فصول الطالب records.nTerms (قسم «القيد»).
    9) recountStats   : (للمشرف) يعيد احتساب كل ما سبق من الصفر — يُشغَّل من الإعدادات بعد النشر أول مرة.
+  10) submitQuiz     : يصحّح «الاختبار الذاتي» في الدورة من الإجابات المحمية courseKeys/{courseId} (لا يقرؤها إلا المشرف)،
+                       ويتحقق من التسجيل وإتمام الدروس وعدد المحاولات، ويحفظ المحاولة attempts (المتصفح لا يكتبها).
    App Check: بعد تفعيله في Firebase وضبط APPCHECK_SITE_KEY في js/config.js ومراقبة الطلبات أياماً، اجعل APPCHECK = true هنا.
 
    النشر (مرة واحدة، من مجلد المشروع):
@@ -155,13 +157,13 @@ exports.issueCert = onCall({ cors: true, enforceAppCheck: APPCHECK }, async req 
     const at = await db.doc(`attempts/${aid}`).get();
     if (!at.exists || at.data().uid !== uid || at.data().courseId !== cid) fail('permission-denied', 'محاولة غير صالحة');
     // إعادة التصحيح على السيرفر من الإجابات المحفوظة — لا يُعتمد على الدرجة التي كتبها المتصفح
-    const ans = at.data().answers || {};
-    const sc = Math.round(qs.filter(q => ans[q.id] === q.answer).length / qs.length * 100);
+    const ans = at.data().answers || {}, key = await quizKey(cid, qs);
+    const sc = Math.round(qs.filter(q => key[q.id] !== undefined && ans[q.id] === key[q.id]).length / qs.length * 100);
     if (sc < (+ex.passScore || 60)) fail('failed-precondition', 'لم تبلغ درجة النجاح في هذه المحاولة');
     const hidden = revealMode(ex) === 'hidden';
     if (hidden && !ex.autoCert) fail('permission-denied', 'تُصدر الإدارة شهادة هذا الاختبار');
     score = hidden ? null : sc;
-  } else if (!lessons.length || !allDone) fail('failed-precondition', 'أتمم جميع دروس الدورة أولاً');
+  } else fail('failed-precondition', 'تصدر شهادة هذه الدورة بعد اجتياز اختبارها — لم يُضف الاختبار بعد');
 
   // الاسم الرسمي: من القيد إن كانت المادة في برنامج، وإلا من الحساب
   const rec = c.program ? await db.doc(`records/${uid}_${c.program}`).get() : null;
@@ -239,6 +241,51 @@ exports.recountStats = onCall({ cors: true, enforceAppCheck: APPCHECK, timeoutSe
   await w.close();
   const cat = await rebuildCatalog();
   return { users: users.size, certs: certs.size, courses: (cat.courses || []).length, records: recs.size };
+});
+
+/* ---------- 10) الاختبار الذاتي في الدورة ---------- */
+// الإجابات الصحيحة: courseKeys/{courseId}.answers، ومعها الإجابات القديمة داخل الدورة إن لم تُرحَّل بعد
+async function quizKey(cid, qs) {
+  const k = (await db.doc(`courseKeys/${cid}`).get()).data()?.answers || {}, out = {};
+  for (const q of qs) { const a = k[q.id] !== undefined ? k[q.id] : q.answer; if (a !== undefined) out[q.id] = a; }
+  return out;
+}
+exports.submitQuiz = onCall({ cors: true, enforceAppCheck: APPCHECK }, async req => {
+  const uid = req.auth?.uid; if (!uid) fail('unauthenticated', 'سجّل دخولك أولاً');
+  const cid = String(req.data?.courseId || ''); if (!ID_RE.test(cid)) fail('invalid-argument', 'دورة غير صالحة');
+  const raw = req.data?.answers;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length > 300) fail('invalid-argument', 'إجابات غير صالحة');
+
+  const [cSnap, enr, usr] = await Promise.all([db.doc(`courses/${cid}`).get(), db.doc(`enrollments/${uid}_${cid}`).get(), db.doc(`users/${uid}`).get()]);
+  if (!cSnap.exists || !cSnap.data().published) fail('not-found', 'الدورة غير موجودة');
+  if (!enr.exists) fail('permission-denied', 'لست مسجّلاً في هذه الدورة');
+  const prof = usr.exists ? usr.data() : {};
+  if (prof.disabled) fail('permission-denied', 'حسابك موقوف — تواصل مع الإدارة');
+  const c = cSnap.data(), ex = c.exam || {}, qs = Array.isArray(ex.questions) ? ex.questions : [];
+  if (!qs.length) fail('failed-precondition', 'لا يوجد اختبار لهذه الدورة');
+  const lessons = Array.isArray(c.lessons) ? c.lessons : [], done = enr.data().completed || [];
+  if (ex.requireLessons && !lessons.every(l => done.includes(l.id))) fail('failed-precondition', 'أتمم جميع دروس الدورة أولاً');
+  if (+ex.maxAttempts > 0) {
+    const n = (await db.collection('attempts').where('uid', '==', uid).where('courseId', '==', cid).count().get()).data().count;
+    if (n >= +ex.maxAttempts) fail('failed-precondition', 'استنفدت عدد المحاولات المتاحة. تواصل مع الإدارة لإعادة فتح الاختبار');
+  }
+
+  // الإجابات المقبولة: رقم الخيار لأسئلة هذا الاختبار فقط
+  const ans = {};
+  for (const q of qs) { const v = raw[q.id]; if (Number.isInteger(v) && v >= 0 && v < 20) ans[q.id] = v; }
+  const key = await quizKey(cid, qs);
+  if (!Object.keys(key).length) fail('failed-precondition', 'لم تُجهَّز إجابات هذا الاختبار بعد — تواصل مع الإدارة');
+  const ok = {}; for (const q of qs) ok[q.id] = key[q.id] !== undefined && ans[q.id] === key[q.id];
+  const correct = Object.values(ok).filter(Boolean).length, total = qs.length;
+  const score = Math.round(correct / total * 100), passed = score >= (+ex.passScore || 60);
+
+  const ref = db.collection('attempts').doc();
+  await ref.set({ uid, userName: String(prof.name || enr.data().userName || '').slice(0, 120), courseId: cid, courseTitle: String(c.title || '').slice(0, 200),
+    score, correct, total, passed, at: Date.now(), answers: ans, by: 'server' });
+
+  const mode = revealMode(ex);
+  if (mode === 'hidden') return { attemptId: ref.id };
+  return { attemptId: ref.id, score, correct, total, passed, ok: mode === 'none' ? null : ok, key: mode === 'full' ? key : null };
 });
 
 /* ---------- 6) إيقاف الحساب وحذفه في Firebase Auth ---------- */
