@@ -1,26 +1,37 @@
 'use strict';
 /* بيان — الموقع العام وصفحات الطالب (index.html). يعتمد على core.js */
 /* ================= عناصر مرسومة ================= */
-function girihArt() {
-  const sq = (s, rot, cls, delay) => `<rect class="d" pathLength="1" x="${200 - s}" y="${200 - s}" width="${s * 2}" height="${s * 2}" transform="rotate(${rot} 200 200)" style="animation-delay:${delay}s"/>`;
-  let rays = ''; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; rays += `<line class="d" pathLength="1" x1="${200 + Math.cos(a) * 118}" y1="${200 + Math.sin(a) * 118}" x2="${200 + Math.cos(a) * 172}" y2="${200 + Math.sin(a) * 172}" style="animation-delay:${.9 + i * .04}s"/>`; }
-  let dots = ''; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; dots += `<circle cx="${200 + Math.cos(a) * 186}" cy="${200 + Math.sin(a) * 186}" r="3.2" fill="#C9A45C" opacity=".8"/>`; }
-  return `<svg viewBox="0 0 400 400" role="img" aria-label="نجمة ثمانية من الزخارف الإسلامية"><g class="girih" id="girih">
-    <g class="spin" fill="none" stroke="#C9A45C" stroke-width="1.3" opacity=".9">
-      <circle class="d" pathLength="1" cx="200" cy="200" r="186" style="animation-delay:.1s"/>
-      ${sq(132, 0, '', .2)}${sq(132, 45, '', .35)}${sq(132, 22.5, '', .5)}${sq(132, 67.5, '', .65)}
-      ${rays}${dots}
-    </g>
-    <g class="spin-r" fill="none" stroke="#EFEDE6" stroke-width="1.1" opacity=".55">
-      ${sq(86, 0, '', .8)}${sq(86, 45, '', .95)}
-      <circle class="d" pathLength="1" cx="200" cy="200" r="104" style="animation-delay:1.1s"/>
-    </g>
-    <g fill="none" stroke="#C9A45C" stroke-width="2">${sq(56, 22.5, '', 1.2)}${sq(56, 67.5, '', 1.3)}</g>
-    <circle cx="200" cy="200" r="50" fill="#0B3D3A"/>
-    <text class="core-word" x="200" y="214" text-anchor="middle" font-size="40">${esc(S.settings.name)}</text>
-  </g></svg>`;
+/* واجهة الصفحة الرئيسية: شعار بيان داخل قوس رواق (باب علم) يحيط به غصنا زيتون كإكليل التخرّج.
+   الحركة: يُرسم القوس، ثم يُكتب الشعار من اليمين، فينزل سن القلم وتظهر النقاط، وينمو الغصنان ورقةً ورقة */
+function heroArt() {
+  /* غصن زيتون على منحنى تربيعي من أسفل الوسط إلى الجانب؛ الأوراق متناوبة وتصغر نحو الطرف */
+  const P0 = [250, 522], P1 = [104, 516], P2 = [92, 372];
+  const at = t => [0, 1].map(k => (1 - t) ** 2 * P0[k] + 2 * (1 - t) * t * P1[k] + t * t * P2[k]);
+  const tan = t => [0, 1].map(k => 2 * (1 - t) * (P1[k] - P0[k]) + 2 * t * (P2[k] - P1[k]));
+  let leaves = '', olives = '';
+  for (let i = 0; i < 13; i++) {
+    const t = .1 + i * .068, [x, y] = at(t), [dx, dy] = tan(t), ang = Math.atan2(dy, dx) * 180 / Math.PI, side = i % 2 ? 1 : -1, sz = 1.25 - t * .55;
+    leaves += `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(ang + side * 38).toFixed(1)}) scale(${sz.toFixed(2)})"><path class="leaf" style="--d:${(1.5 + i * .09).toFixed(2)}s" d="M0 0C9-7 22-7 32 0C22 7 9 7 0 0Z"/></g>`;
+    if (i % 4 === 2) olives += `<ellipse class="olive" style="--d:${(2.2 + i * .09).toFixed(2)}s" cx="${(x - side * 6).toFixed(1)}" cy="${(y + 9).toFixed(1)}" rx="5" ry="6.5"/>`;
+  }
+  const branch = `<path class="d stem" pathLength="1" d="M${P0} Q${P1} ${P2}"/>${leaves}${olives}`;
+  const arch = (o, cls) => `<path class="d ${cls}" pathLength="1" d="M${60 + o} 540V${262 + o * .4}C${60 + o} ${168 + o} ${150 + o * .6} ${104 + o * .7} 250 ${34 + o}C${350 - o * .6} ${104 + o * .7} ${440 - o} ${168 + o} ${440 - o} ${262 + o * .4}V540"/>`;
+  return `<svg viewBox="0 0 500 560" role="img" aria-label="شعار ${esc(S.settings.name)} داخل قوس رواق علمي يحيط به غصنا زيتون"><defs>
+      <radialGradient id="hglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#F3E2B5" stop-opacity=".42"/><stop offset=".55" stop-color="#C9A45C" stop-opacity=".1"/><stop offset="1" stop-color="#C9A45C" stop-opacity="0"/></radialGradient>
+      <linearGradient id="hfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    <g class="hart" id="girih">
+      <path d="M82 540V270C82 186 160 126 250 58C340 126 418 186 418 270V540Z" fill="url(#hfade)"/>
+      <g fill="none" stroke="#C9A45C" stroke-linecap="round">${arch(0, 'a1')}${arch(22, 'a2')}</g>
+      <g class="arch-orn" fill="#C9A45C"><rect x="244" y="18" width="12" height="12" transform="rotate(45 250 24)"/><rect x="${60 - 6}" y="536" width="12" height="4"/><rect x="${440 - 6}" y="536" width="12" height="4"/></g>
+      <text class="arch-ayah" x="250" y="150" text-anchor="middle">﴿عَلَّمَهُ الْبَيَانَ﴾</text>
+      <circle class="glow" cx="250" cy="295" r="175" fill="url(#hglow)"/>
+      <svg class="hero-logo" x="95" y="220" width="310" height="139" viewBox="${LOGO.vb}"><path class="lg-ink" d="${LOGO.ink}"/><path class="lg-nib" fill-rule="evenodd" d="${LOGO.nib}"/>${LOGO.dots.map((d, i) => `<path class="lg-dot" style="--i:${i}" d="${d}"/>`).join('')}</svg>
+      <g class="wreath"><g>${branch}</g><g transform="translate(500 0) scale(-1 1)">${branch}</g>
+        <rect class="knot" x="243" y="513" width="14" height="14" transform="rotate(45 250 520)"/></g>
+    </g></svg>`;
 }
-const starMark = (cls = '') => `<svg class="${cls}" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="10" y="10" width="20" height="20"/><rect x="10" y="10" width="20" height="20" transform="rotate(45 20 20)"/><circle cx="20" cy="20" r="3.4" fill="currentColor"/></svg>`;
+/* زخرفة صغيرة بين خطّين (فوق الحديث وفي الفواصل): سن القلم من الشعار */
+const nibMark = (cls = '') => `<svg class="${cls}" viewBox="425 99 80 120" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${LOGO.nib}"/></svg>`;
 function courseCard(c, prog) {
   const n = (c.lessons || []).length, hasExam = c.exam?.questions?.length, es = enrollState(c);
   return `<a class="ccard tilt reveal" href="#/course/${c.id}">
@@ -31,7 +42,7 @@ function courseCard(c, prog) {
     </div></a>`;
 }
 /* mediaEmbed() في core.js */
-const PAT_BG = `background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1'%3E%3Crect x='14' y='14' width='20' height='20'/%3E%3Crect x='14' y='14' width='20' height='20' transform='rotate(45 24 24)'/%3E%3C/g%3E%3C/svg%3E&quot;)`;
+const PAT_BG = 'background-image:var(--pat)';
 /* رأس صفحة داكن بنفس هوية غلاف الدورة */
 const pageHead = (title, lead = '') => `<section class="chero page-head" style="--c1:var(--deep);--c2:#1E6F6A"><div class="pat" style="${PAT_BG}"></div>
   <div class="wrap stagger" style="position:relative"><h1>${esc(title)}</h1>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}</div></section>`;
@@ -126,7 +137,7 @@ function header(over) {
   const u = S.user, st = S.settings, path = (location.hash.slice(1) || '/');
   const on = p => (p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : '';
   return `<header class="nav ${over ? 'over' : ''}" id="nav"><div class="wrap nav-in">
-    <a class="logo" href="#/">${logoMark()}<span>${esc(st.name)}</span></a>
+    <a class="logo" href="#/" aria-label="${esc(st.name)} — الرئيسية">${brandLogo(46)}</a>
     <nav class="links" id="links" aria-label="القائمة الرئيسية"><a href="#/" class="${on('/')}">الرئيسية</a><a href="#/programs" class="${on('/programs')}">البرامج الدراسية</a><a href="#/apply" class="${on('/apply')}">القبول</a><a href="#/courses" class="${on('/courses')}">الدورات</a><a href="#/about" class="${on('/about')}">عن ${esc(st.name)}</a><a href="#/faq" class="${on('/faq')}">الأسئلة الشائعة</a><a href="#/contact" class="${on('/contact')}">تواصل معنا</a>${u && !u.isAdmin ? `<a href="#/library" class="${on('/library')}">مكتبتي</a>` : `<a href="#/verify" class="${on('/verify')}">التحقق من شهادة</a>`}</nav>
     <div class="nav-actions">
       <button class="icon-btn" data-act="theme" aria-label="تبديل المظهر">${ic(isDark() ? 'sun' : 'moon', 18)}</button>
@@ -143,7 +154,7 @@ function footer() {
   const st = S.settings, phones = contactPhones(), soc = socialLinks();
   const legacy = !st.email && !phones.length && st.contact; // وسيلة التواصل القديمة قبل إضافة البريد والأرقام
   return `<footer class="foot-site"><div class="wrap foot-grid">
-    <div class="foot-brand"><div class="logo" style="font-size:1.3rem">${logoMark(30)}<span>${esc(st.name)}</span></div><p>${esc(st.about)}</p>${soc ? `<div class="socs">${soc}</div>` : ''}</div>
+    <div class="foot-brand"><div class="logo foot-logo">${brandLogo(54)}</div><p>${esc(st.about)}</p>${soc ? `<div class="socs">${soc}</div>` : ''}</div>
     <nav class="foot-col" aria-label="روابط"><h4>المنصة</h4><a href="#/programs">البرامج الدراسية</a><a href="#/calendar">التقويم الأكاديمي</a><a href="#/courses">الدورات</a><a href="#/about">عن ${esc(st.name)}</a><a href="#/verify">التحقق من شهادة</a><a href="#/faq">الأسئلة الشائعة</a>${st.terms ? '<a href="#/terms">الشروط والخصوصية</a>' : ''}</nav>
     <div class="foot-col"><h4>تواصل معنا</h4>${phones.map(p => phoneLink(p)).join('')}${st.email ? `<a href="mailto:${esc(st.email)}">${ic('mail', 16)} <bdi dir="ltr">${esc(st.email)}</bdi></a>` : ''}${legacy ? `<span>${esc(st.contact)}</span>` : ''}<a href="#/contact">${ic('pen', 16)} أرسل رسالة</a></div>
   </div><div class="wrap foot-base"><span>© ${new Date().getFullYear()} ${esc(st.name)} — ${esc(st.tagline)}</span></div></footer>`;
@@ -155,7 +166,7 @@ function particles(cv) {
   size(); ps = Array.from({ length: Math.max(18, Math.round(w / 26)) }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.7 + .4, v: Math.random() * .32 + .08, a: Math.random() * .5 + .2, p: Math.random() * 6.28 }));
   const tick = () => {
     ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#D9B873';
-    for (const p of ps) { p.y -= p.v; p.p += .018; p.x += Math.sin(p.p) * .22; if (p.y < -6) { p.y = h + 6; p.x = Math.random() * w; } ctx.globalAlpha = p.a * (.55 + .45 * Math.sin(p.p * 2)); ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill(); }
+    for (const p of ps) { p.y -= p.v; p.p += .018; p.x += Math.sin(p.p) * .22; if (p.y < -6) { p.y = h + 6; p.x = Math.random() * w; } ctx.globalAlpha = p.a * (.55 + .45 * Math.sin(p.p * 2)); const r = p.r * 1.5; ctx.beginPath(); ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r, p.y); ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r, p.y); ctx.closePath(); ctx.fill(); }
     raf = requestAnimationFrame(tick);
   };
   addEventListener('resize', size); tick();
@@ -182,10 +193,10 @@ async function viewHome() {
           <div class="hero-cta"><a class="btn btn-brass" href="#/apply">قدّم الآن</a><a class="btn btn-ghost" href="#/programs">البرامج الدراسية</a>${S.user && !S.user.isAdmin ? `<a class="btn btn-ghost" href="#/me">متابعة التعلّم</a>` : ''}</div>
           <blockquote class="ayah">﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾ <cite>طه: ١١٤</cite></blockquote>
         </div>
-        <div class="hero-art">${girihArt()}</div>
+        <div class="hero-art">${heroArt()}</div>
       </div></section>
       <section class="saying"><div class="wrap"><figure class="saying-card reveal">
-        <div class="saying-orn" aria-hidden="true"><i></i>${starMark()}<i></i></div>
+        <div class="saying-orn" aria-hidden="true"><i></i>${nibMark()}<i></i></div>
         <blockquote>«مَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا، سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ»</blockquote>
         <figcaption>رواه مسلم</figcaption>
       </figure></div></section>
@@ -837,7 +848,7 @@ async function viewLogin() {
   const st = S.settings, ru = rememberedUser('site');
   return {
     docTitle: 'تسجيل الدخول',
-    html: `<section class="auth"><div class="auth-card reveal"><div class="auth-head">${logoMark(48)}<h1>أهلاً بك في ${esc(st.name)}</h1><p>سجّل دخولك لمتابعة دروسك</p></div>
+    html: `<section class="auth"><div class="auth-card reveal"><div class="auth-head">${brandLogo(64, 'auth-logo')}<h1>أهلاً بك في ${esc(st.name)}</h1><p>سجّل دخولك لمتابعة دروسك</p></div>
       <form id="f" class="form" method="post" action="#"><label>اسم المستخدم<input name="u" required autocomplete="username" dir="ltr" value="${esc(ru)}"></label>
       <label>كلمة المرور<span class="pass-in"><input name="p" type="password" required autocomplete="current-password" dir="ltr"><button type="button" class="icon-btn sm" data-showpass aria-label="إظهار كلمة المرور">${ic('eye', 16)}</button></span></label>
       ${rememberBox('site')}
@@ -867,7 +878,7 @@ async function viewRegister() {
   if (!S.settings.allowRegister) return notFound('التسجيل مغلق حالياً. تواصل مع إدارة المنصة لإنشاء حسابك.');
   return {
     docTitle: 'حساب جديد',
-    html: `<section class="auth"><div class="auth-card reveal"><div class="auth-head">${logoMark(48)}<h1>حساب جديد</h1><p>دقيقة واحدة وتبدأ أول دورة</p></div>
+    html: `<section class="auth"><div class="auth-card reveal"><div class="auth-head">${brandLogo(64, 'auth-logo')}<h1>حساب جديد</h1><p>دقيقة واحدة وتبدأ أول دورة</p></div>
       <form id="f" class="form">
         <label>الاسم الكامل <span class="hint">(يُكتب على الشهادة)</span><input name="name" required minlength="3"></label>
         <label>الاسم بالإنجليزية <span class="hint">(يُكتب على الشهادة، اختياري)</span><input name="nameEn" dir="ltr" placeholder="e.g. Abdullah Ahmad"></label>

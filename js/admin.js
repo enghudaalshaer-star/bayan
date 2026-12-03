@@ -4,7 +4,7 @@ S.scope = 'admin';
 function adminShell(active, title, html, actions = '') {
   const items = [['', 'لوحة المؤشرات', 'chart'], ['courses', 'الدورات', 'book'], ['admissions', 'القبول', 'file'], ['registry', 'القيد والفصول', 'calendar'], ['students', 'الطلاب', 'users'], ['results', 'الامتحانات والنتائج', 'quiz'], ['certs', 'الشهادات', 'award'], ['messages', 'الرسائل', 'inbox'], ['faq', 'الأسئلة الشائعة', 'help'], ['settings', 'الإعدادات', 'settings']];
   return `<div class="admin"><aside class="side" id="side">
-    <a class="logo" href="#/">${logoMark()}<span>${esc(S.settings.name)}</span><em>إدارة</em></a>
+    <a class="logo" href="#/">${brandLogo(40)}<em>إدارة</em></a>
     <nav>${items.map(([k, t, i]) => `<a class="side-link ${active === k ? 'on' : ''}" href="#/${k}">${ic(i, 19)} ${t}${k === 'messages' ? `<span class="side-badge" id="unread" ${S.unread ? '' : 'hidden'}>${S.unread || ''}</span>` : k === 'admissions' ? `<span class="side-badge" id="newapps" ${S.newApps ? '' : 'hidden'}>${S.newApps || ''}</span>` : ''}</a>`).join('')}</nav>
     <div class="side-foot"><a class="side-link" href="index.html" target="_blank">${ic('home', 19)} عرض الموقع</a><button class="side-link" data-act="theme">${ic(isDark() ? 'sun' : 'moon', 19)} تبديل المظهر</button><button class="side-link" data-act="logout">${ic('logout', 19)} تسجيل الخروج</button></div>
   </aside><main class="admin-main">
@@ -12,39 +12,66 @@ function adminShell(active, title, html, actions = '') {
     ${html}</main></div>`;
 }
 /* ================= لوحة التحكم ================= */
-/* لوحة المؤشرات: أعداد ومتوسطات بالتجميع على السيرفر (DB.count / DB.avg) وأحدث العناصر فقط —
-   بدل تحميل كل المستخدمين والتسجيلات والمحاولات والجلسات والدرجات في كل فتح */
-async function adminDash() {
+/* لوحة المؤشرات: تظهر فوراً (بآخر أرقام محفوظة أو بهيكل مؤقت) ثم تُملأ حين تصل الأعداد من السيرفر.
+   الأعداد والمتوسطات بالتجميع على السيرفر (DB.count / DB.avg، مخزّنة دقيقة) وأحدث العناصر فقط —
+   والتسجيل لكل دورة في مرحلة ثانية حتى لا يؤخّر بقية اللوحة */
+async function dashData() {
   const n = (c, f) => DB.count(c, f).catch(() => 0);
   const [courses, exams, recent, newSt, nA1, nA2, nRec, nUsers, nEnr, nCerts, nSub, nGr, nPend, nAtt, nPass, avgSc] = await Promise.all([
     DB.list('courses'), safeList('exams'), DB.recent('attempts', 'at', 7).catch(() => []), DB.recent('users', 'createdAt', 6).catch(() => []),
     n('applications', { status: 'submitted' }), n('applications', { status: 'review' }), n('records', { status: 'active' }), n('users'), n('enrollments'), n('certificates'),
     n('sittings', { status: 'submitted' }), n('grades'), n('grades', [['pending', '>', 0]]), n('attempts'), n('attempts', { passed: true }), DB.avg('attempts', 'score').catch(() => 0)]);
-  const d = { courses, exams };
-  const avg = Math.round(avgSc), passRate = nAtt ? Math.round(nPass / nAtt * 100) : 0;
-  const per = (await Promise.all(courses.map(async c => ({ t: c.title, n: await n('enrollments', { courseId: c.id }) })))).sort((a, b) => b.n - a.n).slice(0, 8);
-  const mx = Math.max(1, ...per.map(p => p.n));
-  const kpi = (i, n, t, suf = '') => `<div class="kpi">${ic(i, 22)}<b><span data-count="${n}">0</span>${suf}</b><span>${t}</span></div>`;
-  /* أوراق امتحانات بانتظار التصحيح: سُلّمت (أو انتهى وقتها) ولم تُصحَّح، أو فيها أسئلة مقالية لم تُصحَّح */
   /* أوراق مسلَّمة بلا درجة بعد + درجات فيها أسئلة مقالية لم تُصحَّح (الأوراق المنتهية تُسلَّم تلقائياً كل 10 دقائق) */
-  const toGrade = Math.max(0, nSub - nGr) + nPend;
-  const upEx = d.exams.filter(e => e.published && examPhase(e) !== 'closed' && +e.opensAt).sort(examSort).slice(0, 5);
-  return {
-    active: '', title: 'لوحة المؤشرات',
-    html: `<div class="kpis">${kpi('file', nA1 + nA2, 'طلب التحاق بانتظار القرار')}${kpi('shield', nRec, 'طالب منتظم في البرامج')}${kpi('users', nUsers, 'حساب طالب')}${kpi('book', d.courses.filter(c => c.published).length, `دورة منشورة من ${d.courses.length}`)}${kpi('play', nEnr, 'تسجيل في الدورات')}${kpi('award', nCerts, 'شهادة صادرة')}${kpi('pen', toGrade, 'ورقة امتحان بانتظار التصحيح')}${kpi('chart', avg, 'متوسط درجات الاختبارات', '%')}${kpi('check', passRate, 'نسبة النجاح', '%')}</div>
+  return { courses, exams, recent, newSt, apps: nA1 + nA2, nRec, nUsers, nEnr, nCerts, toGrade: Math.max(0, nSub - nGr) + nPend, avg: Math.round(avgSc), passRate: nAtt ? Math.round(nPass / nAtt * 100) : 0 };
+}
+async function dashPer(courses) {
+  const per = await pmap(courses, 8, async c => ({ t: c.title, n: await DB.count('enrollments', { courseId: c.id }).catch(() => 0) }));
+  return per.sort((a, b) => b.n - a.n).slice(0, 8);
+}
+const skel = (w = '60%') => `<span class="skel" style="width:${w}"></span>`;
+const skelRows = k => Array.from({ length: k }, () => `<div class="ritem">${skel('34px')}<div class="grow">${skel('70%')}<br>${skel('40%')}</div></div>`).join('');
+function perHtml(d) {
+  if (!d?.per) return `<div class="rowlist">${skelRows(5)}</div>`;
+  if (!d.per.length) return '<p class="muted">لا توجد دورات بعد.</p>';
+  const mx = Math.max(1, ...d.per.map(x => x.n));
+  return `<div class="hbars">${d.per.map(p => `<div class="hbar"><span class="t" title="${esc(p.t)}">${esc(p.t)}</span><div class="track"><i data-w="${Math.round(p.n / mx * 100)}"></i></div><b>${p.n}</b></div>`).join('')}</div>`;
+}
+function dashHtml(d, anim) {
+  const num = (v, suf = '') => d ? (anim ? `<span data-count="${v}">0</span>${suf}` : `${v}${suf}`) : skel('3.2em');
+  const kpi = (i, v, t, suf) => `<div class="kpi${d ? '' : ' loading'}">${ic(i, 22)}<b>${num(v, suf)}</b><span>${t}</span></div>`;
+  const pub = d ? d.courses.filter(c => c.published).length : 0;
+  const rows = skelRows;
+  const upEx = d ? d.exams.filter(e => e.published && examPhase(e) !== 'closed' && +e.opensAt).sort(examSort).slice(0, 5) : [];
+  const perBars = perHtml(d);
+  return `<div class="kpis">${kpi('file', d?.apps, 'طلب التحاق بانتظار القرار')}${kpi('shield', d?.nRec, 'طالب منتظم في البرامج')}${kpi('users', d?.nUsers, 'حساب طالب')}${kpi('book', pub, d ? `دورة منشورة من ${d.courses.length}` : 'دورة منشورة')}${kpi('play', d?.nEnr, 'تسجيل في الدورات')}${kpi('award', d?.nCerts, 'شهادة صادرة')}${kpi('pen', d?.toGrade, 'ورقة امتحان بانتظار التصحيح')}${kpi('chart', d?.avg, 'متوسط درجات الاختبارات', '%')}${kpi('check', d?.passRate, 'نسبة النجاح', '%')}</div>
       <div class="cols">
-        <div class="panel"><h3>التسجيل حسب الدورة</h3>${per.length ? `<div class="hbars">${per.map(p => `<div class="hbar"><span class="t" title="${esc(p.t)}">${esc(p.t)}</span><div class="track"><i data-w="${Math.round(p.n / mx * 100)}"></i></div><b>${p.n}</b></div>`).join('')}</div>` : '<p class="muted">لا توجد دورات بعد.</p>'}</div>
-        <div class="panel"><h3>أحدث الطلاب</h3>${newSt.length ? `<div class="rowlist">${newSt.map(u => `<div class="ritem"><span class="n tick">${ic('user', 14)}</span><div class="grow"><strong>${esc(u.name)}</strong><br><small dir="ltr">${esc(u.username)}</small></div><small>${fmtDate(u.createdAt)}</small></div>`).join('')}</div>` : '<p class="muted">لا يوجد طلاب بعد.</p>'}</div>
+        <div class="panel"><h3>التسجيل حسب الدورة</h3><div id="perC">${perBars}</div></div>
+        <div class="panel"><h3>أحدث الطلاب</h3>${!d ? `<div class="rowlist">${rows(4)}</div>` : d.newSt.length ? `<div class="rowlist">${d.newSt.map(u => `<div class="ritem"><span class="n tick">${ic('user', 14)}</span><div class="grow"><strong>${esc(u.name)}</strong><br><small dir="ltr">${esc(u.username)}</small></div><small>${fmtDate(u.createdAt)}</small></div>`).join('')}</div>` : '<p class="muted">لا يوجد طلاب بعد.</p>'}</div>
       </div>
       ${upEx.length ? `<div class="panel" style="margin-top:20px"><div class="toolbar"><h3 class="grow" style="margin:0">الامتحانات القادمة والمفتوحة</h3><a class="btn btn-ghost btn-sm" href="#/results">كل الامتحانات</a></div><div class="rowlist">${upEx.map(e => `<a class="ritem" href="#/exam/${e.id}/grading">${ic(EXAM_KINDS[e.kind]?.[1] || 'quiz', 19)}<div class="grow"><strong>${esc(e.title)}</strong> — ${esc(e.courseTitle || '')}<br><small>${examWhen(e)}</small></div>${stPill(EXAM_PH, examPhase(e))}</a>`).join('')}</div></div>` : ''}
-      <div class="panel" style="margin-top:20px"><h3>أحدث محاولات الاختبار الذاتي</h3>${recent.length ? `<div class="tbl-wrap"><table><thead><tr><th>الطالب</th><th>الدورة</th><th>الدرجة</th><th>النتيجة</th><th>الوقت</th></tr></thead><tbody>${recent.map(a => `<tr><td>${esc(a.userName)}</td><td>${esc(a.courseTitle)}</td><td>${a.score}%</td><td><span class="pill ${a.passed ? 'ok' : 'no'}">${a.passed ? 'ناجح' : 'لم ينجح'}</span></td><td>${fmtDT(a.at)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لم يُجرِ أحد اختباراً بعد.</p>'}</div>`
+      <div class="panel" style="margin-top:20px"><h3>أحدث محاولات الاختبار الذاتي</h3>${!d ? `<div class="rowlist">${rows(3)}</div>` : d.recent.length ? `<div class="tbl-wrap"><table><thead><tr><th>الطالب</th><th>الدورة</th><th>الدرجة</th><th>النتيجة</th><th>الوقت</th></tr></thead><tbody>${d.recent.map(a => `<tr><td>${esc(a.userName)}</td><td>${esc(a.courseTitle)}</td><td>${a.score}%</td><td><span class="pill ${a.passed ? 'ok' : 'no'}">${a.passed ? 'ناجح' : 'لم ينجح'}</span></td><td>${fmtDT(a.at)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لم يُجرِ أحد اختباراً بعد.</p>'}</div>`;
+}
+async function adminDash() {
+  const prev = S.dash;
+  return {
+    active: '', title: 'لوحة المؤشرات',
+    html: `<div id="dash" class="dash ${prev ? '' : 'is-loading'}">${dashHtml(prev, false)}</div>`,
+    mount() {
+      const tok = S.token, box = $('#dash');
+      const put = (d, anim) => { if (tok !== S.token || !box.isConnected) return; box.innerHTML = dashHtml(d, anim); box.classList.remove('is-loading'); enhance(box); };
+      dashData().then(async d => {
+        d.per = prev?.per || null; put(d, !prev); S.dash = d;
+        d.per = await dashPer(d.courses); S.dash = d;
+        const pc = $('#perC'); if (tok === S.token && pc) { pc.innerHTML = perHtml(d); enhance(pc); }
+      }).catch(e => { if (tok === S.token) box.innerHTML = `<div class="empty">${ic('x', 30)}<p>${esc(e.message)}</p><button class="btn btn-primary" data-act="reload">إعادة المحاولة</button></div>`; });
+    }
   };
 }
 
 async function adminCourses() {
   /* عدد المسجّلين في كل مادة بالعدّ على السيرفر (قراءة واحدة لكل مادة) بدل قراءة كل التسجيلات */
   const courses = await DB.list('courses');
-  const nEnr = Object.fromEntries(await Promise.all(courses.map(async c => [c.id, await DB.count('enrollments', { courseId: c.id }).catch(() => '—')])));
+  /* تُعرض الصفحة فوراً، وتُملأ الأعداد بعد ظهورها (mount) */
   /* فهرس الدورات للصفحات العامة: يُبنى هنا إن لم تبنه الدالة بعد */
   if (S.live && !(await safeGet('stats', 'catalog'))?.courses) DB.set('stats', 'catalog', { courses: courses.map(liteCourse), faqs: await safeList('faqs'), updatedAt: Date.now() }).catch(() => {});
   /* ترحيل لمرة واحدة: إزالة روابط تنزيل ملفات Storage من مستندات الدورات العامة (يبقى المسار) */
@@ -55,12 +82,14 @@ async function adminCourses() {
   return {
     active: 'courses', title: 'الدورات', actions: `${missing.length ? `<button class="btn btn-ghost btn-sm" id="impPlan" title="إنشاء مواد البرنامجين كمسودات">${ic('download', 16)} استيراد الخطة الدراسية (${missing.length})</button>` : ''}<button class="btn btn-primary btn-sm" id="newC">${ic('plus', 16)} دورة جديدة</button>`,
     html: courses.length ? `<div class="tbl-wrap"><table><thead><tr><th>الدورة</th><th>البرنامج</th><th>التصنيف</th><th>الدروس</th><th>الأسئلة</th><th>المسجّلون</th><th>التسجيل</th><th>الحالة</th><th></th></tr></thead><tbody>
-      ${courses.map(c => `<tr><td><a href="#/course/${c.id}" style="display:flex;align-items:center;gap:10px"><span style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,${(THEMES[c.theme] || THEMES.teal).join(',')})">${ic(c.icon || 'book', 17)}</span><strong>${esc(c.title)}</strong>${c.online ? `<span class="pill ok" title="دورة أونلاين بلقاءات مباشرة" style="display:inline-flex;gap:4px;align-items:center">${ic('video', 13)} مباشر</span>` : ''}</a></td><td>${c.program ? `${esc(programName(c.program))}${termLabel(c.term) ? `<br><small class="muted">${esc(termLabel(c.term))}</small>` : ''}` : '<span class="muted">عامة</span>'}</td><td>${esc(c.category || '—')}</td><td>${(c.lessons || []).length}</td><td>${(c.exam?.questions || []).length}</td><td>${nEnr[c.id]}</td>
+      ${courses.map(c => `<tr><td><a href="#/course/${c.id}" style="display:flex;align-items:center;gap:10px"><span style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,${(THEMES[c.theme] || THEMES.teal).join(',')})">${ic(c.icon || 'book', 17)}</span><strong>${esc(c.title)}</strong>${c.online ? `<span class="pill ok" title="دورة أونلاين بلقاءات مباشرة" style="display:inline-flex;gap:4px;align-items:center">${ic('video', 13)} مباشر</span>` : ''}</a></td><td>${c.program ? `${esc(programName(c.program))}${termLabel(c.term) ? `<br><small class="muted">${esc(termLabel(c.term))}</small>` : ''}` : '<span class="muted">عامة</span>'}</td><td>${esc(c.category || '—')}</td><td>${(c.lessons || []).length}</td><td>${(c.exam?.questions || []).length}</td><td data-enr="${c.id}">${skel('1.6em')}</td>
         <td>${(() => { const es = enrollState(c); return `<span class="pill ${es.open ? 'ok' : es.state === 'soon' ? 'mut' : 'no'}" title="${esc(enrollLabel(es) || 'مفتوح دائماً')}">${es.state === 'always' ? 'مفتوح' : es.state === 'open' ? 'مفتوح مؤقتاً' : es.state === 'soon' ? 'قريباً' : 'مغلق'}</span>`; })()}</td>
         <td><button class="pill ${c.published ? 'ok' : 'mut'}" style="border:0;cursor:pointer" data-pub="${c.id}" title="تبديل حالة النشر">${c.published ? 'منشورة' : 'مسودة'}</button></td>
         <td><div class="acts"><a class="icon-btn sm" href="index.html#/course/${c.id}" target="_blank" title="عرض">${ic('eye', 16)}</a><a class="icon-btn sm" href="#/course/${c.id}" title="تعديل">${ic('edit', 16)}</a><button class="icon-btn sm danger" data-del="${c.id}" title="حذف">${ic('trash', 16)}</button></div></td></tr>`).join('')}
       </tbody></table></div>` : `<div class="empty">${ic('book', 36)}<p>لا توجد دورات بعد. أنشئ أول دورة، أو أضف بيانات تجريبية من الإعدادات.</p></div>`,
     mount() {
+      const tok = S.token;
+      pmap(courses, 8, async c => { const v = await DB.count('enrollments', { courseId: c.id }).catch(() => '—'); const td = tok === S.token && $(`[data-enr="${c.id}"]`); if (td) td.textContent = v; });
       $('#newC').onclick = () => modal('دورة جديدة', `<label>عنوان الدورة<input name="title" required></label><label>التصنيف${catSelect('category')}</label>`, {
         submitText: 'إنشاء ومتابعة', onOpen: wireCats, onSubmit: async fd => { const id = genId(); await DB.set('courses', id, { title: fd.get('title').trim(), category: await readCat(fd, 'category'), level: 'مبتدئ', theme: 'teal', icon: 'book', summary: '', description: '', instructor: '', published: false, lessons: [], exam: DEFAULT_EXAM(), createdAt: Date.now() }); go('/course/' + id); }
       });
@@ -2082,7 +2111,7 @@ async function adminLoginView() {
   const st = S.settings, ru = rememberedUser('admin');
   return {
     layout: 'bare', docTitle: 'دخول',
-    html: `<section class="auth" style="min-height:100vh;background:var(--deep)"><div class="auth-card reveal"><div class="auth-head">${logoMark(48)}<h1>لوحة تحكم ${esc(st.name)}</h1><p>للمشرفين فقط</p></div>
+    html: `<section class="auth" style="min-height:100vh;background:var(--deep)"><div class="auth-card reveal"><div class="auth-head">${brandLogo(64, 'auth-logo')}<h1>لوحة تحكم ${esc(st.name)}</h1><p>للمشرفين فقط</p></div>
       <form id="f" class="form" method="post" action="#"><label>${S.live ? 'البريد الإلكتروني' : 'اسم المستخدم'}<input name="u" required autocomplete="username" dir="ltr" value="${esc(ru)}"></label>
       <label>كلمة المرور<span class="pass-in"><input name="p" type="password" required autocomplete="current-password" dir="ltr"><button type="button" class="icon-btn sm" data-showpass aria-label="إظهار كلمة المرور">${ic('eye', 16)}</button></span></label>
       ${rememberBox('admin')}

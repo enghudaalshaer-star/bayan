@@ -95,7 +95,12 @@ const I = {
   inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>'
 };
 const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || I.book}</svg>`;
-const logoMark = (s = 34) => `<svg width="${s}" height="${s}" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0B3D3A"/><g fill="none" stroke="#C9A45C" stroke-width="2.2"><rect x="11" y="11" width="18" height="18"/><rect x="11" y="11" width="18" height="18" transform="rotate(45 20 20)"/></g><circle cx="20" cy="20" r="2.6" fill="#C9A45C"/></svg>`;
+/* شعار بيان (خط «بيان» بالقلم والكتاب) — مسارات SVG مأخوذة من ملف الشعار الأصلي. الحبر يأخذ لون النص (currentColor) فيصلح للخلفيات الفاتحة والداكنة */
+const LOGO = { vb: '85 96 1083 485', ink: 'M182.1,543.9C155.2,538.6 128.1,518.6 112.4,492.5C103.5,477.7 96.3,458.3 93.5,441.6C91.5,429.8 91.3,407.9 93.0,396.0C98.1,359.7 116.4,318.9 141.4,288.0C150.1,277.2 175.1,252.5 185.3,244.6C196.4,236.0 210.8,226.9 220.7,222.3C228.4,218.7 236.0,216.9 236.0,218.7C236.0,219.9 230.8,224.7 219.4,234.0C186.2,261.2 159.5,299.7 146.6,339.0C141.0,356.1 139.6,365.9 140.2,382.5C141.0,402.7 146.6,419.6 158.0,436.5C171.0,455.8 188.4,468.7 208.9,474.2C231.3,480.2 260.8,473.8 290.9,456.4C324.8,436.8 356.6,411.1 422.4,349.9C425.8,346.8 430.5,342.5 432.9,340.4C435.3,338.2 438.6,335.3 440.2,333.8L443.0,331.1L443.0,273.6L443.0,216.2L446.8,217.3C451.6,218.7 476.4,218.7 481.2,217.3L485.0,216.2L485.0,254.1C485.0,274.9 485.4,292.0 485.9,292.0C486.3,292.0 490.1,289.4 494.1,286.2C546.9,244.7 588.6,224.6 633.2,219.0C647.5,217.2 677.8,218.2 690.1,220.9C719.3,227.2 740.9,238.7 760.0,257.9C770.1,268.1 774.0,273.3 772.7,274.6C772.3,275.0 767.2,273.3 761.3,270.8C718.8,252.9 671.7,248.5 625.0,258.0C581.2,266.9 537.5,288.1 492.0,322.3L485.5,327.2L485.0,419.8L484.5,512.5L480.5,514.5C477.1,516.2 474.6,516.5 463.0,516.4C449.8,516.4 445.8,515.6 443.8,512.6C443.4,512.0 443.0,478.5 443.0,438.2C443.0,394.5 442.6,365.0 442.1,365.0C441.6,365.0 426.6,380.0 408.8,398.2C351.6,457.1 323.2,485.0 311.0,494.4C277.4,520.4 239.3,540.1 215.0,543.9C207.3,545.2 188.4,545.1 182.1,543.9ZM806.5,527.6C796.8,521.8 771.8,513.4 752.5,509.5C683.7,495.6 600.4,497.1 506.6,514.0C500.6,515.1 495.5,515.8 495.3,515.6C495.0,515.4 497.8,511.6 501.5,507.3C517.0,488.9 524.3,470.8 524.2,450.5C524.2,434.5 521.9,425.3 513.3,406.7C510.2,400.2 509.9,398.7 511.1,398.0C511.9,397.5 518.1,395.7 525.0,394.1C574.7,382.1 620.5,379.4 668.5,385.6C719.1,392.1 767.9,408.0 795.0,426.9C804.0,433.2 807.3,435.9 808.7,438.4C809.9,440.5 809.9,440.5 810.0,438.1C810.0,434.2 820.6,425.6 836.5,416.4C878.0,392.4 944.0,379.4 1005.3,382.9C1035.7,384.7 1061.3,387.9 1082.2,392.6L1088.8,394.1L1092.0,400.7C1102.1,421.9 1122.3,454.7 1149.5,494.0C1162.7,513.0 1163.3,514.0 1162.9,514.5C1162.7,514.7 1156.4,514.0 1148.9,513.0C1096.5,505.7 1039.2,501.2 989.0,500.3C945.2,499.6 921.0,500.8 892.5,505.0C859.8,509.9 839.8,515.6 820.3,525.4C815.2,527.9 810.9,530.0 810.8,530.0C810.6,530.0 808.7,528.9 806.5,527.6ZM814.8,505.5C823.1,502.1 845.5,495.9 862.9,492.1C931.6,477.0 1015.4,476.1 1099.5,489.6C1108.3,491.0 1117.5,492.3 1120.0,492.6L1124.5,493.0L1120.1,491.5C1105.4,486.6 1060.4,479.4 1029.0,476.8C1006.7,475.0 954.8,475.3 931.5,477.4C888.2,481.2 852.4,488.1 821.9,498.6L808.8,503.1L797.1,499.1C774.9,491.5 752.1,486.3 723.5,482.1C667.5,474.0 608.0,475.0 557.5,485.1C541.7,488.2 528.5,491.8 529.3,492.7C529.6,492.9 534.7,492.3 540.7,491.2C622.1,476.1 696.8,477.5 768.0,495.5C781.4,498.9 808.0,507.0 808.6,507.9C808.6,507.9 811.4,506.9 814.8,505.5ZM832.5,482.4C860.4,472.6 902.0,464.8 940.9,461.9C966.4,460.0 1018.8,461.3 1047.0,464.4C1073.8,467.4 1089.6,469.5 1100.6,471.5C1105.0,472.3 1109.3,473.0 1110.0,473.0C1113.2,473.0 1109.4,471.7 1099.8,469.5C1060.2,460.3 1006.3,455.1 965.3,456.4C908.1,458.2 863.4,466.5 820.9,483.1L808.3,488.0L799.0,484.5C743.5,463.3 666.8,453.4 605.0,459.4C581.7,461.7 554.2,466.8 543.0,470.9C535.6,473.6 538.1,473.5 553.5,470.5C597.8,462.0 657.3,459.7 700.0,464.9C719.3,467.3 746.2,472.4 764.0,477.1C775.3,480.1 799.6,487.9 805.5,490.4C808.2,491.5 809.2,491.4 815.5,488.8C819.4,487.2 827.0,484.3 832.5,482.4Z', nib: 'M453.5,217.4C451.3,217.1 448.6,216.5 447.5,216.1C446.4,215.6 444.7,214.9 443.6,214.6C442.2,214.1 441.9,213.3 442.3,211.3C442.8,208.6 439.3,195.5 436.9,191.0C436.1,189.6 433.3,185.2 430.6,181.2C426.0,174.3 425.6,173.4 425.6,167.7C425.7,160.8 427.1,157.4 432.3,151.7C434.3,149.6 438.0,144.7 440.7,140.7C443.3,136.8 446.1,132.9 446.8,132.2C447.4,131.5 448.0,130.3 448.0,129.5C448.0,128.8 448.4,128.0 448.8,127.8C449.3,127.7 451.3,124.0 453.4,119.8C455.5,115.5 457.6,112.0 458.0,112.0C458.4,112.0 459.3,110.0 459.9,107.5C461.8,100.1 465.9,100.4 468.2,108.1C468.8,110.3 469.7,112.0 470.1,112.0C470.5,112.0 471.8,113.9 472.9,116.3C476.3,123.4 481.3,132.3 484.5,136.9C488.0,142.0 496.9,153.1 498.6,154.5C500.9,156.5 503.3,164.9 502.8,169.4C502.4,173.1 496.7,183.8 494.0,186.0C491.0,188.4 485.8,203.9 485.6,210.8C485.5,213.8 485.1,214.3 481.5,215.6C477.4,217.0 460.5,218.1 453.5,217.4ZM469.5,166.5L472.1,161.9L469.4,158.7C464.4,152.7 463.8,152.6 459.3,157.5C454.7,162.3 454.6,161.5 460.7,169.8C463.7,173.8 465.6,173.1 469.5,166.5Z', dots: ['M251.7,371.9C249.0,370.3 220.0,341.3 220.0,340.2C220.0,338.1 250.6,308.0 252.7,308.0C254.0,308.0 259.6,312.8 267.6,320.7C281.0,333.9 285.0,338.4 285.0,340.8C285.0,342.0 255.1,373.0 254.0,373.0C253.7,373.0 252.7,372.5 251.7,371.9Z', 'M621.3,563.5C614.5,556.6 609.0,550.6 609.0,550.1C609.0,549.6 614.9,543.2 622.0,535.9C634.3,523.4 635.2,522.8 637.5,523.8C638.9,524.5 640.0,525.6 640.0,526.5C640.0,527.3 640.5,528.0 641.1,528.0C642.4,528.0 656.0,541.4 656.0,542.7C656.0,543.1 657.0,544.0 658.2,544.5C659.4,545.1 661.0,547.0 661.7,548.7C662.9,551.7 662.8,552.2 661.0,553.7C654.9,559.1 640.0,574.3 640.0,575.1C640.0,575.6 638.6,576.0 636.8,576.0C634.1,576.0 632.0,574.3 621.3,563.5Z', 'M693.5,569.6C690.2,566.1 687.0,562.7 686.4,561.9C685.7,561.1 683.2,558.7 680.6,556.6C674.3,551.2 674.5,549.4 682.2,541.6C685.7,538.1 690.2,533.5 692.2,531.4C699.0,524.3 700.6,523.0 701.9,523.0C703.6,523.0 729.0,548.1 729.0,549.8C729.0,550.5 723.5,556.7 716.8,563.6C707.4,573.2 704.1,576.0 702.1,576.0C700.2,575.9 697.8,574.1 693.5,569.6Z', 'M957.9,566.2C952.8,560.8 947.5,555.8 946.2,555.1C943.6,553.7 943.1,547.8 945.5,545.8C947.2,544.3 960.1,531.3 961.0,530.2C961.3,529.8 963.2,528.0 965.3,526.2C968.0,523.9 969.8,523.1 971.2,523.5C974.1,524.5 997.0,547.8 997.0,549.9C997.0,550.9 991.6,557.2 985.0,563.8C975.3,573.6 972.4,576.0 970.2,576.0C968.0,576.0 965.5,574.0 957.9,566.2Z'] };
+/* الشعار الكامل: h = الارتفاع بالبكسل. anim = حركة كتابة الشعار (الحبر يُكتب، ثم سن القلم، ثم النقاط) */
+const brandLogo = (h = 40, cls = '') => `<svg class="brand-svg ${cls}" height="${h}" viewBox="${LOGO.vb}" role="img" aria-label="${esc(S.settings.name)}"><path class="lg-ink" fill="currentColor" d="${LOGO.ink}"/><path class="lg-nib" fill="#C9A45C" fill-rule="evenodd" d="${LOGO.nib}"/>${LOGO.dots.map((d, i) => `<path class="lg-dot" style="--i:${i}" fill="#C9A45C" d="${d}"/>`).join('')}</svg>`;
+/* علامة مربعة صغيرة (سن القلم) للأيقونات والمساحات الضيقة */
+const logoMark = (s = 34) => `<svg width="${s}" height="${s}" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0B3D3A"/><path fill="#C9A45C" fill-rule="evenodd" transform="translate(-82.34 -15.06) scale(.2203)" d="${LOGO.nib}"/></svg>`;
 
 const THEMES = { teal: ['#0B3D3A', '#2A8A82'], brass: ['#7A5A22', '#C49A4E'], ink: ['#1B2433', '#3D4E69'], olive: ['#3F4C22', '#7B8A43'], clay: ['#6E3626', '#B0664A'], plum: ['#43283F', '#7D4E72'] };
 const COURSE_ICONS = ['book', 'moonc', 'mosque', 'pen', 'heart', 'star', 'users', 'audio', 'text'];
@@ -692,7 +697,7 @@ function printHtml(title, body) {
   fr.onload = () => (fr.contentDocument.fonts?.ready || Promise.resolve()).then(() => setTimeout(go2, 150));
 }
 /* ترويسة رسمية للوثائق المطبوعة */
-const docHead = (title, sub = '') => `<header class="doc-head">${logoMark(46)}<div class="grow"><b>${esc(S.settings.name)}</b><small>${esc(S.settings.tagline)}</small></div><div class="doc-t"><h1>${esc(title)}</h1>${sub ? `<small>${sub}</small>` : ''}<small>تاريخ الإصدار: ${fmtDate(Date.now())}</small></div></header>`;
+const docHead = (title, sub = '') => `<header class="doc-head"><span class="doc-logo">${brandLogo(46)}</span><div class="grow"><b class="sr">${esc(S.settings.name)}</b><small>${esc(S.settings.tagline)}</small></div><div class="doc-t"><h1>${esc(title)}</h1>${sub ? `<small>${sub}</small>` : ''}<small>تاريخ الإصدار: ${fmtDate(Date.now())}</small></div></header>`;
 /* تصدير Excel حقيقي (xlsx، من اليمين لليسار) عبر SheetJS، وإن تعذّر تحميله فـ CSV */
 const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 async function exportXlsx(file, sheets) {
@@ -815,9 +820,9 @@ async function aggQuery(c, f, agg) {
    ما يرجع نسخة مستقلة (structuredClone) حتى لا يغيّر تعديل صفحةٍ ما في الذاكرة. */
 const CACHE_LISTS = ['courses', 'terms', 'faqs', 'certTypes'], CACHE_DOCS = [...CACHE_LISTS, 'stats'];
 function cachedDB(base) {
-  const L = {}, D = {}, ttl = () => S.scope === 'admin' ? 60e3 : 300e3;
+  const L = {}, D = {}, C = {}, ttl = () => S.scope === 'admin' ? 60e3 : 300e3;
   const fresh = e => e && Date.now() - e.t < ttl(), cl = v => v == null ? v : structuredClone(v);
-  const drop = c => { delete L[c]; for (const k of Object.keys(D)) if (k.startsWith(c + '/')) delete D[k]; };
+  const drop = c => { delete L[c]; for (const k of Object.keys(D)) if (k.startsWith(c + '/')) delete D[k]; for (const k of Object.keys(C)) if (k.startsWith(c + '|')) delete C[k]; };
   const memo = (m, k, fn) => { if (!fresh(m[k])) { const p = fn(); m[k] = { t: Date.now(), p }; p.catch(() => { if (m[k]?.p === p) delete m[k]; }); } return m[k].p; };
   const w = fn => async (c, ...a) => { drop(c); try { return await fn(c, ...a); } finally { drop(c); } };
   return { ...base,
@@ -827,6 +832,9 @@ function cachedDB(base) {
       if (fresh(L[c])) { const l = await L[c].p.catch(() => null); if (l) return cl(l.find(x => x.id === id) || null); }
       return cl(await memo(D, c + '/' + id, () => base.get(c, id)));
     },
+    /* العدّ والمتوسط على السيرفر يُحفظان نفس مدة الذاكرة: التنقل بين صفحات الإدارة لا يعيد عشرات طلبات العدّ */
+    count(c, f) { return memo(C, c + '|count|' + JSON.stringify(f || null), () => base.count(c, f)); },
+    avg(c, field, f) { return memo(C, c + '|avg|' + field + '|' + JSON.stringify(f || null), () => base.avg(c, field, f)); },
     set: w(base.set), update: w(base.update), del: w(base.del),
     drop
   };
@@ -1062,7 +1070,23 @@ const themeStyle = c => { const t = THEMES[c.theme] || THEMES.teal; return `--c1
 /* ================= الهيكل والتأثيرات ================= */
 const isDark = () => document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
 function applyTheme() { const t = localStorage.getItem('bayan_theme'); if (t) document.documentElement.dataset.theme = t; }
+/* شريط التحميل أعلى الصفحة: يظهر إن تأخّرت الصفحة أكثر من لحظة، فيعرف المستخدم أن نقرته وصلت */
+function busy(on) {
+  let b = $('#routebar'); if (!b) { b = document.createElement('div'); b.id = 'routebar'; b.setAttribute('aria-hidden', 'true'); document.body.append(b); }
+  clearTimeout(S.busyT);
+  if (on) S.busyT = setTimeout(() => { b.className = 'run'; document.body.classList.add('routing'); }, 90);
+  else if (b.className === 'run') { b.className = 'done'; document.body.classList.remove('routing'); S.busyT = setTimeout(() => { b.className = ''; }, 450); }
+  else document.body.classList.remove('routing');
+}
+/* انتقال الصفحات: View Transitions حيث يدعمها المتصفح (خروج ناعم للقديمة ودخول للجديدة)، وإلا حركة دخول CSS */
 function paint(v) {
+  busy(false);
+  const vt = S.painted && document.startViewTransition && !reduceMotion && S.scope === 'site' && !v.keepScroll;
+  S.painted = true;
+  if (vt) { document.startViewTransition(() => paintNow(v)); return; }
+  paintNow(v);
+}
+function paintNow(v) {
   S.cleanups.forEach(f => { try { f(); } catch { } }); S.cleanups = []; $$('.modal-bg').forEach(m => m.remove());
   $('#app').innerHTML = APP.layout(v);
   document.title = (v.docTitle ? v.docTitle + ' — ' : '') + S.settings.name + (S.scope === 'admin' ? ' — الإدارة' : '');
@@ -1078,6 +1102,11 @@ function enhance(root = document) {
   $$('.reveal:not(.in)', root).forEach((el, i) => { el.style.transitionDelay = (i % 4) * 80 + 'ms'; S.io.observe(el); });
   $$('[data-w]', root).forEach(b => { if (!b.closest('.reveal')) requestAnimationFrame(() => b.style.width = b.dataset.w + '%'); });
   $$('[data-count]', root).forEach(el => { if (!el.closest('.reveal')) countUp(el); });
+  /* بقعة ضوء ذهبية تتبع المؤشر على البطاقات */
+  if (matchMedia('(hover:hover)').matches && !reduceMotion) $$('.prog,.ccard,.way,.isub,.kpi', root).forEach(el => {
+    if (el.classList.contains('spot')) return; el.classList.add('spot');
+    el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); el.style.setProperty('--mx', e.clientX - r.left + 'px'); el.style.setProperty('--my', e.clientY - r.top + 'px'); });
+  });
   if (matchMedia('(hover:hover)').matches && !reduceMotion) $$('.tilt', root).forEach(el => {
     el.onpointermove = e => { const r = el.getBoundingClientRect(); el.style.setProperty('--ry', ((e.clientX - r.left) / r.width - .5) * -7 + 'deg'); el.style.setProperty('--rx', ((e.clientY - r.top) / r.height - .5) * 7 + 'deg'); };
     el.onpointerleave = () => { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); };
@@ -1100,10 +1129,13 @@ async function route() {
   for (const [re, fn, guard] of APP.routes) {
     const m = path.match(re); if (!m) continue;
     if (guard && APP.guard(guard, path)) return; // الحارس يتولى التحويل
-    const token = ++S.token;
-    try { const v = await fn(...m.slice(1).map(x => x === undefined ? undefined : decodeURIComponent(x))); if (token !== S.token || !v) return; paint(v); }
+    const token = ++S.token; busy(true);
+    /* لوحة التحكم: يتغيّر الرابط النشط في الشريط الجانبي فور النقر */
+    { const sl = $$('.side-link[href^="#/"]'), key = '/' + (path.split('/')[1] || ''), hit = sl.find(a => a.getAttribute('href').slice(1) === key);
+      if (hit) sl.forEach(a => a.classList.toggle('on', a === hit)); }
+    try { const v = await fn(...m.slice(1).map(x => x === undefined ? undefined : decodeURIComponent(x))); if (token !== S.token) return; if (!v) { busy(false); return; } paint(v); }
     catch (e) {
-      console.error(e); if (token !== S.token) return;
+      console.error(e); if (token !== S.token) return; busy(false);
       const perm = /permission|insufficient/i.test(e.message);
       paint({ html: `<section class="auth"><div class="empty" style="max-width:560px">${ic('x', 36)}<p><strong>تعذّر تحميل الصفحة.</strong></p><p class="muted" style="margin:8px 0 16px">${perm ? 'رفضت قاعدة البيانات الطلب. تأكد من نشر قواعد Firestore ومن وجود حسابك في مجموعة admins.' : esc(e.message)}</p><button class="btn btn-primary" data-act="reload">إعادة المحاولة</button></div></section>` });
     }
